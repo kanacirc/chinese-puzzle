@@ -1,20 +1,16 @@
 // 拼字遊戲：拖曳筆畫拼片
 import { h, shuffle } from '../util.js';
 import { board, strokePath, s, SIZE } from '../glyph.js';
-import { puzzleStars, resample } from '../match.js';
+import { puzzleStars } from '../match.js';
 import { sayStroke, sfx } from '../speech.js';
 
 const NEAR = 300;   // 吸附距離（格子寬是 2048，約 15%）
 const ALMOST = 480; // 再遠一點算「差一點點」：拼片會回去，但不算放錯
 
-/** 兩個拼片長得幾乎一樣（例如並排的橫），放在彼此的位置也算對 */
-export function alike(a, b) {
-  if (a.n !== b.n) return false;
-  const [A, B] = [a, b].map(x => resample(x.t, 12).map(p => [p[0] - x.c[0], p[1] - x.c[1]]));
-  return A.every((p, i) => Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) < 120);
-}
+/** 同名的筆畫（例如好幾個「橫」）視為同一種拼片，可以互換 */
+export const alike = (a, b) => a.n === b.n;
 
-/** 拼片 i 放在 pos（拼片中心）時，會吸到哪一筆？沒有就 -1。距離差不多時優先筆順在前的 */
+/** 拼片 i 放在 pos（拼片中心）時，會吸到哪一筆？同名筆畫裡挑最近的空位，都太遠就 -1 */
 export function snapTo(strokes, left, i, pos, near = NEAR) {
   const d = j => Math.hypot(pos[0] - strokes[j].c[0], pos[1] - strokes[j].c[1]);
   const can = left.filter(j => (j === i || alike(strokes[i], strokes[j])) && d(j) < near);
@@ -88,7 +84,7 @@ export function mountPuzzle(root, data, { done }) {
     else tip.textContent = '';
     left = left.filter(x => x !== j);
     inkG.append(strokePath(st[j], 'ink land'));
-    if (i !== j) { // 放的是長得一樣的拼片：另一片頂替它
+    if (i !== j) { // 放到同名筆畫的位置：那一筆原本的拼片換成手上這片
       const other = [...tray.children].find(p => +p.dataset.i === j);
       if (other) other.replaceWith(piece(i));
     }

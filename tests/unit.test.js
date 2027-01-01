@@ -70,6 +70,13 @@ test('拼片：放在正確位置附近會吸附，放遠了不會', () => {
   }
 });
 
+test('拼片：同名筆畫可以互換，吸到最近的空位', () => {
+  for (const c of chars) {
+    const st = c.strokes.map(s => ({ ...s, c: [(s.b[0] + s.b[2]) / 2, (s.b[1] + s.b[3]) / 2] })), left = st.map((_, i) => i);
+    for (const i of left) for (const j of left) assert.equal(snapTo(st, left, i, st[j].c) === j, st[i].n === st[j].n, `${c.c} 第 ${i + 1} 片放到第 ${j + 1} 筆`);
+  }
+});
+
 test('星星規則', () => {
   assert.deepEqual([5, 4, 3, 2, 0].map(wordStars), [3, 2, 2, 1, 1]);
   assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(a => puzzleStars(...a)), [3, 2, 2, 1]);
