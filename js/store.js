@@ -8,7 +8,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 
 export const MODES = [
   { id: 'trace', name: '新手練習', hint: '照著灰色的字寫', icon: '🖍️' },
-  { id: 'blank', name: '筆順大師', hint: '沒有底圖，自己寫出來', icon: '🖌️' },
+  { id: 'blank', name: '筆順大師', hint: '自己寫，或選筆畫', icon: '🖌️' },
   { id: 'words', name: '造詞高手', hint: '聽一聽，是 O 還是 X', icon: '⭕' },
   { id: 'puzzle', name: '拼字遊戲', hint: '用筆畫拼片拼出生字', icon: '🧩' },
 ];

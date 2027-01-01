@@ -1,17 +1,14 @@
 // 拼字遊戲：拖曳筆畫拼片
 import { h, shuffle } from '../util.js';
-import { board, strokePath, s, SIZE } from '../glyph.js';
+import { board, strokePath, strokeIcon, kind, s, SIZE } from '../glyph.js';
 import { puzzleStars } from '../match.js';
 import { sayStroke, sfx } from '../speech.js';
 
 const NEAR = 300;   // 吸附距離（格子寬是 2048，約 15%）
 const ALMOST = 480; // 再遠一點算「差一點點」：拼片會回去，但不算放錯
 
-// 長得太像、小孩分不出來的筆畫，拼字時當成同一種
-const SAME = { 豎撇: '撇', 長頓點: '點' };
-const kind = s => SAME[s.n] || s.n;
 /** 同一種筆畫（例如好幾個「橫」）可以互換 */
-export const alike = (a, b) => kind(a) === kind(b);
+export const alike = (a, b) => kind(a.n) === kind(b.n);
 
 /** 拼片 i 放在 pos（拼片中心）時，會吸到哪一筆？同一種筆畫裡挑最近的空位，都太遠就 -1 */
 export function snapTo(strokes, left, i, pos, near = NEAR) {
@@ -37,9 +34,8 @@ export function mountPuzzle(root, data, { done }) {
   root.append(h('div', { class: 'stage puzzle-stage' }, wrapEl, h('div', { class: 'side' }, tray, tip)));
 
   const piece = i => {
-    const [x0, y0, x1, y1] = st[i].b, m = Math.max(x1 - x0, y1 - y0, 420) + 120, [cx, cy] = st[i].c;
     const el = h('div', { class: 'piece', role: 'button', 'aria-label': `拼片 ${st[i].n}` },
-      s('svg', { viewBox: `${cx - m / 2} ${cy - m / 2} ${m} ${m}` }, strokePath(st[i])), h('span', {}, st[i].n));
+      strokeIcon(st[i]), h('span', {}, st[i].n));
     el.dataset.i = i;
     el.addEventListener('pointerdown', e => grab(e, el));
     return el;

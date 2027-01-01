@@ -13,6 +13,9 @@ from stroke_names import names, flat
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STROKE_SYL = {'橫':'ㄏㄥˊ','豎':'ㄕㄨˋ','點':'ㄉㄧㄢˇ','撇':'ㄆㄧㄝˇ','挑':'ㄊㄧㄠˇ','捺':'ㄋㄚˋ','折':'ㄓㄜˊ','鉤':'ㄍㄡ','斜':'ㄒㄧㄝˊ','臥':'ㄨㄛˋ','彎':'ㄨㄢ','曲':'ㄑㄩ','長':'ㄔㄤˊ','頓':'ㄉㄨㄣˋ'}
 BOUND = '葡蘿玻琵蜻蚯蜘蝙駱檸鸚螞蝴蟋膀愉綻咪絡蟑'
+# 康軒「認識筆畫名稱」表的 28 種筆畫與例字（字＋第幾筆），順序同表；用來畫筆畫按鈕
+STROKE_EX = '''橫 二1,豎 十2,點 六1,撇 八1,挑 泡3,捺 人2,橫折 五3,豎折 七2,橫撇 又1,橫鉤 你4,豎鉤 小1,豎挑 比2,斜鉤 我5,臥鉤 心2,彎鉤 手4,橫折鉤 高7,
+橫曲鉤 九2,豎曲鉤 起10,橫斜鉤 虱1,豎撇 青5,撇橫 牙2,撇挑 去4,撇頓點 好1,長頓點 不4,橫折橫 朵2,豎橫折 吳4,豎橫折鉤 弟5,橫撇橫折鉤 奶5'''
 HAN = re.compile(r'^[\u4e00-\u9fff]+$')
 
 def load_dict(path):
@@ -140,7 +143,11 @@ def main():
     books += [{'id': f'{g}-{s}', 'grade': g, 'sem': s, 'vol': g * 2 - 2 + s} for g in range(1, 7) for s in (1, 2) if (g, s) not in have]
     books.sort(key=lambda b: b['vol'])
     syl = {k: sound(z, next(x['id'] for x in chars[k] if x['z'] == z)) for k, z in STROKE_SYL.items()}
-    json.dump({'books': books, 'strokeAudio': syl}, open(ROOT + '/data/books.json', 'w'), ensure_ascii=False, indent=1)
+    shapes = []
+    for x in STROKE_EX.replace('\n', '').split(','):
+        n, ex = x.split(); st = stroke_data(A.strokes, ex[0], {}, '')[int(ex[1:]) - 1]
+        shapes.append({'n': n, 'd': st['d'], 'b': st['b']})
+    json.dump({'books': books, 'strokeAudio': syl, 'strokeShapes': shapes}, open(ROOT + '/data/books.json', 'w'), ensure_ascii=False, indent=1)
     zf = zipfile.ZipFile(A.wav); dst = ROOT + '/data/audio/'; os.makedirs(dst, exist_ok=True)
     want = sorted((audio | set(syl.values())) - {None})
     for f in os.listdir(dst):

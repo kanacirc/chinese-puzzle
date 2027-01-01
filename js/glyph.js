@@ -22,6 +22,16 @@ export const board = (cls = '', withGrid = true) =>
 
 export const strokePath = (st, cls = 'ink') => s('path', { d: st.d, class: cls });
 
+// 長得太像、小孩分不出來的筆畫，遊戲裡當成同一種
+const SAME = { 豎撇: '撇', 長頓點: '點' };
+export const kind = n => SAME[n] || n;
+
+/** 單獨一筆的小圖（筆畫按鈕、拼片用） */
+export function strokeIcon(st, pad = 120) {
+  const [x0, y0, x1, y1] = st.b, m = Math.max(x1 - x0, y1 - y0, 420) + pad;
+  return s('svg', { viewBox: `${(x0 + x1 - m) / 2} ${(y0 + y1 - m) / 2} ${m} ${m}` }, strokePath(st));
+}
+
 /** 靜態的整個字 */
 export function still(data, cls = '') {
   const b = board(cls, false);

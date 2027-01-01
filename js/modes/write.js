@@ -1,6 +1,6 @@
-// 新手練習（有底字）與筆順大師（空白）共用
+// 新手練習（有底字）與筆順大師（空白，可以手寫，也可以點筆畫按鈕）共用
 import { h } from '../util.js';
-import { board, strokePath, writeStroke, s, SIZE } from '../glyph.js';
+import { board, strokePath, strokeIcon, writeStroke, kind, s, SIZE } from '../glyph.js';
 import { judge, writeStars } from '../match.js';
 import { sayStroke, sfx } from '../speech.js';
 
@@ -24,7 +24,8 @@ function makePen(svg) {
   return pen;
 }
 
-export function mountWrite(root, data, { ghost, done }) {
+/** shapes：有給就多一排筆畫按鈕，點對了會自動寫出那一筆，可以跟手寫混著用 */
+export function mountWrite(root, data, { ghost, shapes, done }) {
   const svg = board('write');
   const n = data.strokes.length;
   let at = 0, wrong = 0, hints = 0, dead = false, hint = null, ending = false;
@@ -34,13 +35,15 @@ export function mountWrite(root, data, { ghost, done }) {
   const inkG = s('g'), hintG = s('g');
   svg.append(ghostG, inkG, hintG);
 
-  const tip = h('p', { class: 'tip', 'aria-live': 'polite' }, ghost ? '從第一筆開始，照著灰色的字寫' : '想一想，第一筆是什麼？');
+  const tip = h('p', { class: 'tip', 'aria-live': 'polite' }, ghost ? '從第一筆開始，照著灰色的字寫' : '第一筆是什麼？寫出來，或點下面的筆畫');
   const count = h('p', { class: 'count' });
   const name = h('p', { class: 'stroke-name', 'aria-live': 'polite' });
   const hintBtn = h('button', { class: 'btn ghost-btn small hint-btn', onclick: showHint }, '💡 看提示');
   const upd = () => { count.textContent = `第 ${Math.min(at + 1, n)} 筆，共 ${n} 筆`; };
   upd();
-  root.append(h('div', { class: 'stage' }, h('div', { class: 'board-wrap' }, svg), h('div', { class: 'side' }, count, name, tip, hintBtn)));
+  const keys = shapes && h('div', { class: 'keys', role: 'group', 'aria-label': '筆畫按鈕' }, shapes.map(x =>
+    h('button', { 'aria-label': x.n, onclick: e => choose(x.n, e.currentTarget) }, strokeIcon(x, 60), h('span', {}, x.n))));
+  root.append(h('div', { class: 'stage' + (keys ? ' with-keys' : '') }, h('div', { class: 'board-wrap' }, svg), h('div', { class: 'side' }, count, name, tip, hintBtn, keys)));
 
   const clearHint = () => { hint?.cancel(); hint = null; hintG.replaceChildren(); };
   function showHint() { // 只有自己按才算看提示
@@ -55,6 +58,36 @@ export function mountWrite(root, data, { ghost, done }) {
     const p = strokePath(data.strokes[at], 'blink');
     p.addEventListener('animationend', () => p.remove());
     hintG.append(p);
+  }
+
+  /** 這一筆完成了（手寫或點按鈕）；drawn 是寫字動畫，全部寫完要等它 */
+  function next(drawn) {
+    const st = data.strokes[at];
+    clearHint();
+    ghostG.children[at]?.classList.add('gone');
+    name.textContent = st.n; tip.textContent = '';
+    at++; upd();
+    const said = sayStroke(st.n);
+    if (at < n) return;
+    ending = true; hintBtn.disabled = true;
+    Promise.all([said, drawn]).then(() => {
+      if (dead) return;
+      svg.classList.add('finished');
+      done(writeStars(wrong, hints), { wrong, hints });
+    });
+  }
+  function choose(picked, btn) { // 點筆畫按鈕
+    if (dead || ending || pid !== null) return;
+    const st = data.strokes[at];
+    if (kind(picked) === kind(st.n)) { // 對了就幫忙寫
+      next(writeStroke(inkG, st, { ms: 420 }).done);
+      if (picked !== st.n) tip.textContent = `很接近！這一筆叫「${st.n}」`;
+      return;
+    }
+    wrong++; sfx.no();
+    btn.classList.remove('nope'); void btn.offsetWidth; btn.classList.add('nope');
+    tip.textContent = `第 ${at + 1} 筆不是「${picked}」`;
+    blink();
   }
 
   // 有觸控筆時忽略手掌
@@ -82,18 +115,9 @@ export function mountWrite(root, data, { ghost, done }) {
     const got = e.type === 'pointercancel' ? { r: 'tap' } : judge(pts, data.strokes, at);
     if (got.r === 'tap') return pen.el.remove();
     if (got.r === 'ok') {
-      pen.el.remove(); clearHint();
-      const st = data.strokes[at];
-      inkG.append(strokePath(st, 'ink land'));
-      ghostG.children[at]?.classList.add('gone');
-      name.textContent = st.n; tip.textContent = '';
-      at++; upd();
-      const said = sayStroke(st.n);
-      if (at === n) {
-        ending = true; hintBtn.disabled = true;
-        svg.classList.add('finished');
-        said.then(() => { if (!dead) done(writeStars(wrong, hints), { wrong, hints }); });
-      }
+      pen.el.remove();
+      inkG.append(strokePath(data.strokes[at], 'ink land'));
+      next();
       return;
     }
     pen.bad();

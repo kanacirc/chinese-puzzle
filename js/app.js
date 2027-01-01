@@ -11,7 +11,7 @@ import { sticker, setName } from './stickers.js';
 
 const app = document.getElementById('app'), bar = document.getElementById('bar'), overlay = document.getElementById('overlay');
 const GRADES = '一二三四五六';
-let books, book, leave = null;
+let books, shapes, book, leave = null;
 const cache = {};
 
 addEventListener('pointerdown', unlock, { capture: true });
@@ -202,12 +202,12 @@ function learn([c]) {
 // ---------- 練習 ----------
 const MOUNT = {
   trace: (r, d, done) => mountWrite(r, d, { ghost: true, done }),
-  blank: (r, d, done) => mountWrite(r, d, { ghost: false, done }),
+  blank: (r, d, done) => mountWrite(r, d, { ghost: false, shapes, done }),
   words: (r, d, done) => mountWords(r, d, { done }),
   puzzle: (r, d, done) => mountPuzzle(r, d, { done }),
 };
 const WHY = {
-  write: r => [r.wrong && `筆順或方向錯 ${r.wrong} 次`, r.hints && `看了 ${r.hints} 次提示`].filter(Boolean).join('，') || '筆順全部正確！',
+  write: r => [r.wrong && `寫錯 ${r.wrong} 次`, r.hints && `看了 ${r.hints} 次提示`].filter(Boolean).join('，') || '筆順全部正確！',
   words: r => `答對 ${r.right} 題`,
   puzzle: r => `${r.inOrder ? '筆順正確' : '筆順不太對'}，${r.wrong ? `放錯 ${r.wrong} 次` : '全部一次放對'}`,
 };
@@ -325,7 +325,7 @@ async function route() {
   leave?.(); leave = null; closeOverlay();
   const [, page = 'home', ...args] = decodeURIComponent(location.hash).split('/');
   try {
-    if (!books) { const b = await getJSON('data/books.json'); books = b.books; setStrokeAudio(b.strokeAudio); }
+    if (!books) { const b = await getJSON('data/books.json'); books = b.books; shapes = b.strokeShapes; setStrokeAudio(b.strokeAudio); }
     book ||= await loadBook(books.find(b => b.file).id);
     if (my === nav) await (PAGES[page] || home)(args);
   } catch (e) {

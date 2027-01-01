@@ -104,6 +104,24 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
         },
       ].map(f => f()));
     },
+    async 筆順大師點選筆畫() {
+      const key = (p, n) => p.click(`.keys button[aria-label="${n}"]`);
+      await Promise.all([
+        async () => { // 全部用點的，點很快也可以
+          const p = await open(); await start(p, 'blank', '籃'); assert.equal(await p.locator('.keys button').count(), 28);
+          const S = book.chars['籃'].strokes; for (const [i, s] of S.entries()) { await key(p, s.n); if (i === 9) { await p.waitForTimeout(500); await p.shot('keys'); } }
+          assert.equal(await stars(p), 3); assert.equal(await p.locator('.write g .ink').count(), S.length);
+        },
+        async () => { // 手寫和點選混著用；點錯會算錯並閃一下正確的筆畫
+          const p = await open(); await start(p, 'blank', '只'); const S = book.chars['只'].strokes;
+          await key(p, '橫折鉤'); assert.match(await p.textContent('.tip'), /第 1 筆不是「橫折鉤」/); await p.waitForSelector('.blink', { state: 'attached' });
+          await draw(p, S[0].t); await key(p, S[1].n); await draw(p, S[2].t); await key(p, S[3].n);
+          await key(p, '點'); assert.match(await p.textContent('.tip'), /這一筆叫「長頓點」/); // 長得像的算對，順便教正確名稱
+          assert.equal(await stars(p), 3); assert.match(await p.textContent('.result'), /寫錯 1 次/);
+        },
+        async () => { const p = await open(); await start(p, 'trace', '只'); assert.equal(await p.locator('.keys').count(), 0); },
+      ].map(f => f()));
+    },
     async 寫很快也跟得上() {
       const p = await open(); await start(p, 'trace', '胖'); const S = book.chars['胖'].strokes, m = await at(p, 'svg.write');
       for (const s of S) { // 每筆只有轉折點，中間沒有停頓
@@ -203,6 +221,13 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
           if (k === 'chars') { // 調號在最後一個符號右上角，而且不能被格子切掉
             const r = await p.evaluate(() => [...document.querySelectorAll('.cell')].map(c => { const t = c.querySelector('.zy-tone'); if (!t) return 0; const a = t.getBoundingClientRect(), l = t.parentNode.getBoundingClientRect(); return a.right > c.getBoundingClientRect().right + 1 || a.top > l.top || a.left < l.left + l.width / 2 ? 1 : 0; }).reduce((x, y) => x + y, 0));
             assert.equal(r, 0, `${n} 調號位置不對 ${r} 個`);
+          }
+          if (k === 'mystery') { // 看提示要離筆畫按鈕遠一點，避免誤按
+            const a = await p.locator('.hint-btn').boundingBox(), b = await p.locator('.keys').boundingBox();
+            assert.ok(b.y - a.y - a.height >= 55, `${n} 提示和筆畫按鈕只隔 ${b.y - a.y - a.height}`);
+          }
+          if (k === 'mystery' && n !== 'phone') { // 筆畫按鈕要和格子同時看得到
+            const b = await p.locator('.keys button').last().boundingBox(); assert.ok(b.y + b.height <= height, `${n} 筆畫按鈕超出畫面 ${b.y + b.height}`);
           }
           if (k === 'mystery') { // 圖案不能蓋到寫字的格子
             const m = await p.locator('.mys-btn').boundingBox(), g = await p.locator('svg.write').boundingBox();
