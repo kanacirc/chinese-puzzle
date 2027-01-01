@@ -54,6 +54,14 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       assert.deepEqual(await p.evaluate(() => __spoken), book.chars['力'].strokes.map(s => s.n));
       await p.goto(url + '#/learn/' + encodeURIComponent('望')); await p.waitForTimeout(300); await p.click('text=▶ 看筆順'); await p.waitForTimeout(3200); await p.shot('learn');
     },
+    async 單字播錄音詞才用語音合成() {
+      const p = await open(); await p.goto(url + '#/learn/' + encodeURIComponent('發')); await p.waitForSelector('.big-zy');
+      await p.waitForFunction(() => __spoken.length >= 2); assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發現']); // 平板會把單獨的「發」念成「髮」
+      await p.evaluate(() => { __spoken.length = 0; }); await p.click('.big-zy'); await p.waitForTimeout(40); await p.click('.big-zy'); await p.waitForTimeout(1500);
+      assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發', '發現']); // 連按不會重疊
+      await start(p, 'blank', '發'); await p.waitForTimeout(900); await p.evaluate(() => { __spoken.length = 0; }); await p.click('.ask .icon-btn');
+      await p.waitForFunction(() => __spoken.length >= 2); assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發現']);
+    },
     async 新手練習全對三顆星() {
       const p = await open(); await start(p, 'trace', '位'); await p.evaluate(() => { __spoken.length = 0; });
       const S = book.chars['位'].strokes;

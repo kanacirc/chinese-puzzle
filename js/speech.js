@@ -56,18 +56,18 @@ const clip = id => bufs[id] ||= fetch(`data/audio/${id}.mp3`).then(r => { if (!r
   .then(b => new Promise((ok, no) => audio().decodeAudioData(b, ok, no))).then(b => ({ b, gain: loudness(b.getChannelData(0)) })).catch(e => { delete bufs[id]; throw e; });
 export function setStrokeAudio(map) { strokeAudio = map; if (audio()) Object.values(map).forEach(id => clip(id).catch(() => {})); } // 先載好，第一筆才不會慢
 
-/** 依序播放幾段錄音；播完才 resolve。失敗時退回語音合成 */
+/** 依序播放幾段錄音；播完才 resolve（被別的聲音打斷時是 false）。失敗時退回語音合成 */
 async function play(ids, fallback) {
   const my = ++token;
   syn?.cancel(); stopClips();
   window.__spoken?.push(fallback);
-  if (!setting('sound')) return;
+  if (!setting('sound')) return true;
   try {
     if (!ids.every(Boolean) || !audio()) throw new Error('no clip');
     const list = await Promise.all(ids.map(clip));
-    if (my !== token) return;
+    if (my !== token) return false;
     if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise((_, no) => setTimeout(no, 400, new Error('suspended')))]);
-    if (my !== token) return;
+    if (my !== token) return false;
     let t = ac.currentTime + 0.03;
     for (const { b, gain } of list) {
       const n = ac.createBufferSource(), g = ac.createGain(), end = t + b.duration;
@@ -77,7 +77,12 @@ async function play(ids, fallback) {
       playing.push(n); t = end - .06; // 稍微接緊一點，聽起來像一個詞
     }
     await new Promise(r => setTimeout(r, (t - ac.currentTime) * 1000 + 60));
-  } catch { if (my === token) { token--; return speak(fallback, { quiet: true }); } }
+    return my === token;
+  } catch {
+    if (my !== token) return false;
+    await speak(fallback, { quiet: true });
+    return my + 1 === token;
+  }
 }
 function stopClips() { playing.forEach(n => { try { n.stop(); } catch { /* 已經播完 */ } }); playing = []; }
 export const sayStroke = n => play([...n].map(c => strokeAudio[c]), n);

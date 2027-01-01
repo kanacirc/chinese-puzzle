@@ -134,6 +134,16 @@ function chars() {
       h('p', { class: 'legend' }, '四個點是四種練習：', h('i', { class: 's1' }), '一顆星 ', h('i', { class: 's2' }), '兩顆星 ', h('i', { class: 's3' }), '三顆星')));
 }
 
+/**
+ * 先播真人錄音的單字，再用語音合成念一個詞（發 → 發現）。
+ * 單字不交給語音合成：平板會把單獨的「發」念成頭髮的「髮」，破音字也容易念錯
+ */
+async function sayWithWord(d) {
+  const here = location.hash, w = d.words.find(x => x[0].length > 1);
+  const ok = await sayChar(d);
+  if (ok && w && here === location.hash) speak(w[0]);
+}
+
 // ---------- 生字教學 ----------
 function learn([c]) {
   const d = book.chars[c];
@@ -173,8 +183,7 @@ function learn([c]) {
   const full = () => { inkG.replaceChildren(...d.strokes.map(st => strokePath(st))); mark(-1); };
   full(); playing(false);
   leave = clear;
-  const say = async () => { const my = run; await sayChar(d); if (my === run && location.hash === here && d.words.length) speak(`${d.words[0][0]}的${c}`); };
-  const here = location.hash;
+  const say = () => sayWithWord(d);
   const nav = (k, t) => h('button', { class: 'btn ghost-btn', disabled: !list[k], onclick: () => go('#/learn/' + list[k]) }, t);
   show(h('div', { class: 'learn-grid' },
     h('section', { class: 'panel' }, h('div', { class: 'board-wrap' }, svg), h('div', { class: 'row mid' }, nav(at - 1, '‹ 上一個'), playBtn, nav(at + 1, '下一個 ›'))),
@@ -232,13 +241,12 @@ function play([mode, only]) {
     const body = h('div', { class: 'play ' + mode });
     // 空白模式看不到字，所以用注音和造詞出題
     const w = d.words.find(x => x[0].length > 1);
-    const ask = w ? `${w[0]}的${c}` : c;
     const blanked = mode === 'blank' && w ? h('span', { class: 'word' }, [...w[0]].map((x, k) => h('span', { class: 'rb' }, h('b', { class: x === c ? 'hole' : '' }, x === c ? '' : x), zhuyin(w[1].split(/[\s　]+/)[k])))) : null;
     if (many && q.over) q = store.quest(book.id, picks, mode, all); // 上一張揭曉了，換新的
     const t = many && state();
     show(h('section', { class: 'panel' }, h('div', { class: 'ask' },
       t && h('button', { class: 'mys-btn', 'aria-label': `神祕圖案，練了 ${t.d} 個字，共 ${all.length} 個`, onclick: peek }, mystery(t.p, t.k)),
-      mode !== 'words' && (blanked || rubyWord(c, d.z)), mode !== 'words' && h('button', { class: 'icon-btn', 'aria-label': '念題目', onclick: () => speak(ask) }, '🔊'), starRow(store.stars(book.id, c, mode), 'sm')), body));
+      mode !== 'words' && (blanked || rubyWord(c, d.z)), mode !== 'words' && h('button', { class: 'icon-btn', 'aria-label': '念題目', onclick: () => sayWithWord(d) }, '🔊'), starRow(store.stars(book.id, c, mode), 'sm')), body));
     stop = MOUNT[mode](body, d, async (n, r) => {
       const won = store.record(book.id, book.lessons, c, mode, n);
       let up = null;
