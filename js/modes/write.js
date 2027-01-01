@@ -27,8 +27,7 @@ function makePen(svg) {
 export function mountWrite(root, data, { ghost, done }) {
   const svg = board('write');
   const n = data.strokes.length;
-  const hinted = new Set(); // 看過提示的筆畫，同一筆重複看只算一次
-  let at = 0, wrong = 0, dead = false, hint = null, ending = false;
+  let at = 0, wrong = 0, hints = 0, dead = false, hint = null, ending = false;
 
   const ghostG = s('g', { class: 'ghost' });
   if (ghost) data.strokes.forEach(st => ghostG.append(strokePath(st, 'g')));
@@ -45,11 +44,11 @@ export function mountWrite(root, data, { ghost, done }) {
 
   const clearHint = () => { hint?.cancel(); hint = null; hintG.replaceChildren(); };
   function showHint() { // 只有自己按才算看提示
-    if (ending) return;
-    hinted.add(at); clearHint();
+    if (ending || hint) return; // 正在播就不重複算
+    hints++; clearHint();
     const w = hint = writeStroke(hintG, data.strokes[at], { cls: 'peek', ms: 900 });
     tip.textContent = '這一筆是這樣寫';
-    w.done.then(() => setTimeout(() => w.el.remove(), 500));
+    w.done.then(() => setTimeout(() => { w.el.remove(); if (hint === w) hint = null; }, 500));
   }
   function blink() { // 空白模式筆順錯了：閃一下正確的那一筆，不算看提示
     clearHint();
@@ -93,7 +92,7 @@ export function mountWrite(root, data, { ghost, done }) {
       if (at === n) {
         ending = true; hintBtn.disabled = true;
         svg.classList.add('finished');
-        said.then(() => { if (!dead) done(writeStars(n, wrong, hinted.size), { wrong, hints: hinted.size }); });
+        said.then(() => { if (!dead) done(writeStars(wrong, hints), { wrong, hints }); });
       }
       return;
     }

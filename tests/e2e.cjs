@@ -73,16 +73,21 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
           for (let k = 0; k < 4; k++) { await draw(p, shift(S[0].t, 750)); assert.match(await p.textContent('.tip'), /差一點點/); }
           assert.equal(await p.locator('.peek, .blink').count(), 0); assert.equal(await finish(p), 3);
         },
-        async () => { // 新手練習筆順錯：不閃提示，也不會三顆星
+        async () => { // 新手練習筆順錯 2 次：不閃提示，還是三顆星
           const p = await open(); await start(p, 'trace', c);
           await draw(p, S[2].t); assert.match(await p.textContent('.tip'), /第 3 筆/); assert.equal(await p.locator('.blink').count(), 0);
           await draw(p, S[0].t, true); assert.match(await p.textContent('.tip'), /方向反了/);
-          assert.equal(await finish(p), 2); assert.match(await p.textContent('.result'), /錯 2 次/);
+          assert.equal(await finish(p), 3); assert.match(await p.textContent('.result'), /錯 2 次/);
+        },
+        async () => { // 錯 6 次：兩顆星
+          const p = await open(); await start(p, 'trace', c);
+          for (let k = 0; k < 6; k++) await draw(p, S[2].t);
+          assert.equal(await finish(p), 2); assert.match(await p.textContent('.result'), /錯 6 次/);
         },
         async () => { // 空白模式筆順錯：閃一下正確的筆畫，不算看提示
           const p = await open(); await start(p, 'blank', c); assert.equal(await p.locator('.ghost .g').count(), 0);
           await draw(p, S[2].t); await p.waitForSelector('.blink', { state: 'attached' }); await p.waitForTimeout(220); await p.shot('blank-blink');
-          await p.waitForSelector('.blink', { state: 'detached' }); assert.equal(await finish(p), 2);
+          await p.waitForSelector('.blink', { state: 'detached' }); assert.equal(await finish(p), 3);
           assert.doesNotMatch(await p.textContent('.result'), /提示/);
         },
         async () => { // 自己按提示
@@ -102,21 +107,31 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       const px = await p.evaluate(([x, y]) => { const c = document.querySelector('canvas.pen'), r = c.getBoundingClientRect(), k = c.width / r.width; return c.getContext('2d').getImageData((x - r.left) * k, (y - r.top) * k, 1, 1).data[3]; }, t.at(-1));
       assert.ok(px > 0, '線要畫到手指的位置');
     },
-    async 多課一起練的鼓勵() {
-      const p = await open(); await p.goto(url); const all = [...book.lessons[0].chars + book.lessons[1].chars], left = all.filter(c => '力只'.includes(c));
-      await p.evaluate(([all]) => { const stars = {}; all.filter(c => c !== '力').slice(0, 17).forEach(c => { stars['k115-2a/' + c] = { trace: 2 }; });
+    async 神祕圖案與收集冊() {
+      const p = await open(); await p.goto(url); const all = [...book.lessons[0].chars + book.lessons[1].chars];
+      // 已經練了 35 個字、只剩「力」；進度用舊紀錄的星星接續
+      await p.evaluate(([all]) => { const stars = {}; all.filter(c => c !== '力').slice(0, 32).forEach(c => { stars['k115-2a/' + c] = { trace: 2 }; });
         localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ stars, picked: { 'k115-2a': [1, 2] } })); }, [all]);
-      await p.reload(); await p.goto(url + '#/play/trace'); await p.waitForSelector('.trip');
-      assert.match(await p.getAttribute('.trip', 'aria-label'), /17 個字，共 36/);
-      for (let k = 0; k < 40; k++) { // 換到還沒練過的字，寫完剛好 50%
-        const c = await p.evaluate(() => document.querySelector('.ask .rb b').textContent), isNew = await p.locator('.ask .stars .on').count() === 0;
+      await p.reload(); await p.goto(url + '#/play/trace'); await p.waitForSelector('.mys-btn'); await p.waitForTimeout(300); await p.shot('mystery-play');
+      assert.match(await p.getAttribute('.mys-btn', 'aria-label'), /32 個字，共 36/); assert.equal(await p.locator('.trip').count(), 0);
+      await p.click('.mys-btn'); assert.match(await p.textContent('.result'), /再練 1 個字/); await p.waitForTimeout(300); await p.shot('mystery-peek'); await p.click('text=繼續練習');
+      const todo = new Set();
+      for (let k = 0; k < 4; k++) { // 沒練過的字會先出現
+        const c = await p.evaluate(() => document.querySelector('.ask .rb b').textContent); assert.equal(await p.locator('.ask .stars .on').count(), 0); todo.add(c);
         for (const s of book.chars[c].strokes) await draw(p, s.t);
         await p.waitForSelector('.result');
-        if (isNew) { await p.waitForSelector('.cheer'); assert.match(await p.textContent('.cheer'), /一半了.*18 個字，共 36/); await p.waitForTimeout(500); await p.shot('cheer'); break; }
-        assert.equal(await p.locator('.cheer').count(), 0); await p.click('text=下一個字'); await p.waitForSelector('.result', { state: 'detached' });
+        if (k === 0) { await p.waitForSelector('.cheer'); assert.doesNotMatch(await p.textContent('.cheer'), /謎底揭曉：/); await p.waitForTimeout(1700); await p.shot('mystery-more'); }
+        if (k === 3) { await p.waitForSelector('.cheer.over'); assert.match(await p.textContent('.cheer'), /謎底揭曉：/); await p.waitForTimeout(900); await p.shot('mystery-over'); }
+        await p.click('text=下一個字'); await p.waitForSelector('.result', { state: 'detached' });
       }
-      await p.click('text=下一個字'); await p.waitForTimeout(300); await p.shot('trip');
-      const q = await open(); await start(q, 'trace', '力'); assert.equal(await q.locator('.trip').count(), 0); // 單字練習不顯示
+      assert.equal(todo.size, 4);
+      assert.match(await p.getAttribute('.mys-btn', 'aria-label'), /練了 0 個字/); // 換下一張
+      await p.goto(url + '#/album'); await p.waitForSelector('.pics'); assert.equal(await p.locator('.pic.got').count(), 1); assert.equal(await p.locator('.pic').count(), 12);
+      await p.click('.pic.got'); assert.match(await p.textContent('.result'), /第[12]課/); await p.click('text=關閉');
+      await p.evaluate(() => { const k = 'chinese-puzzle.v1', s = JSON.parse(localStorage[k]); for (let n = 1; n <= 8; n++) s.pics['k115-2a/' + n] = '2027-01-02'; localStorage[k] = JSON.stringify(s); });
+      await p.reload(); await p.waitForSelector('.pic.got'); await p.waitForTimeout(500); await p.shot('album-pics');
+      const q = await open(); await start(q, 'trace', '力'); assert.equal(await q.locator('.mys-btn').count(), 0); // 單字練習不顯示
+      await q.goto(url); await q.click('.lesson >> nth=0'); await q.goto(url + '#/play/trace'); await q.waitForSelector('.play'); assert.equal(await q.locator('.mys-btn').count(), 0); // 只選一課也不顯示
     },
     async 造詞高手() {
       await Promise.all([[0, 3], [2, 2], [3, 1]].map(async ([wrong, want]) => {
@@ -166,7 +181,8 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
     async 直式平板與手機() {
       for (const [n, width, height] of [['wide', 1024, 768], ['tablet', 768, 1024], ['phone', 390, 844]]) {
         const p = await open({ viewport: { width, height }, isMobile: true });
-        for (const [k, h] of [['home', '#/home'], ['learn', '#/learn/籃'], ['trace', '#/play/trace/籃'], ['puzzle', '#/play/puzzle/籃'], ['words', '#/play/words/蝴'], ['stickers', '#/stickers']]) {
+        await p.goto(url); await p.evaluate(() => localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ picked: { 'k115-2a': [4, 5] } }))); await p.reload();
+        for (const [k, h] of [['home', '#/home'], ['learn', '#/learn/籃'], ['trace', '#/play/trace/籃'], ['puzzle', '#/play/puzzle/籃'], ['words', '#/play/words/蝴'], ['stickers', '#/stickers'], ['mystery', '#/play/blank'], ['album', '#/album']]) {
           await p.goto(url + encodeURI(h)); await p.waitForTimeout(450); await p.shot(`${n}-${k}`);
           if (k === 'puzzle') { // 拼片和格子要同時在畫面裡，不然沒辦法拖
             const last = await p.locator('.piece').last().boundingBox(); assert.ok(last.y + last.height <= height, `${n} 拼片超出畫面 ${last.y + last.height}`);

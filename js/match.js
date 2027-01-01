@@ -64,10 +64,13 @@ export function judge(user, strokes, want) {
   return { r: 'no' };
 }
 
-/** wrong 只算筆順或方向錯；「差一點點」不算。沒看提示又沒寫錯三顆星，提示看太多一顆星，其餘兩顆星 */
-export function writeStars(n, wrong, hints) {
-  if (!hints && !wrong) return 3;
-  return hints <= Math.max(1, Math.floor(n / 6)) ? 2 : 1;
+/**
+ * 新手練習與筆順大師的星星。wrong 只算筆順或方向錯，「差一點點」不算
+ * 沒看提示：錯 5 次以內三顆星，10 次以內兩顆星；看提示 3 次以內且錯 5 次以內兩顆星；其餘一顆星
+ */
+export function writeStars(wrong, hints) {
+  if (!hints) return wrong <= 5 ? 3 : wrong <= 10 ? 2 : 1;
+  return hints <= 3 && wrong <= 5 ? 2 : 1;
 }
 export const wordStars = right => right >= 5 ? 3 : right >= 3 ? 2 : 1;
 export const puzzleStars = (inOrder, clean) => inOrder && clean ? 3 : inOrder || clean ? 2 : 1;

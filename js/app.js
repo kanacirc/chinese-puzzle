@@ -6,7 +6,7 @@ import { board, strokePath, writeStroke, still, s } from './glyph.js';
 import { mountWrite } from './modes/write.js';
 import { mountWords } from './modes/words.js';
 import { mountPuzzle } from './modes/puzzle.js';
-import { MILESTONES, reached } from './cheer.js';
+import { mystery, shown, toNext, guess } from './mystery.js';
 import { sticker, setName } from './stickers.js';
 
 const app = document.getElementById('app'), bar = document.getElementById('bar'), overlay = document.getElementById('overlay');
@@ -24,7 +24,9 @@ async function loadBook(id) {
   if (!cache[id]) {
     const d = await getJSON('data/' + meta.file);
     d.lessons.forEach(l => { l.chars = [...l.chars]; l.read = [...(l.read || '')]; });
-    cache[id] = { ...meta, ...d };
+    const pics = meta.pics ? await getJSON('data/' + meta.pics) : {};
+    for (const n in pics) pics[n].src = `assets/pics/${id}/${n}.webp`;
+    cache[id] = { ...meta, ...d, pics };
   }
   return cache[id];
 }
@@ -43,7 +45,7 @@ function header(title, back) {
   bar.replaceChildren(
     back ? h('button', { class: 'icon-btn', 'aria-label': '回上一頁', onclick: () => go(back) }, h("span", { class: "back-ic" })) : h('span', { class: 'logo', 'aria-hidden': 'true' }, '字'),
     h('h1', {}, title),
-    h('button', { class: 'btn small', onclick: () => go('#/stickers') }, '貼紙簿 ', h('b', {}, String(store.stickerCount()))),
+    h('button', { class: 'btn small', onclick: () => go('#/album') }, '收集冊 ', h('b', {}, String(store.picCount() + store.stickerCount()))),
     snd);
 }
 const show = (...kids) => { app.replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); };
@@ -98,7 +100,7 @@ async function home([id]) {
 }
 function about() {
   return h('details', { class: 'about' }, h('summary', {}, '給爸媽和老師'),
-    h('p', {}, '成績只存在這台裝置的瀏覽器裡。一課的每個生字在同一種練習都拿到三顆星，就會得到一張貼紙（認讀字不算在內）。'),
+    h('p', {}, '成績只存在這台裝置的瀏覽器裡。一課的每個生字在同一種練習都拿到三顆星，就會得到一張貼紙（認讀字不算在內）。勾選兩課以上一起練，會出現神祕圖案，全部練過一遍就揭曉。'),
     !hasVoice() && h('p', { class: 'warn' }, '這台裝置目前找不到中文語音，請到系統設定安裝「中文（台灣）」語音，才聽得到造詞。'),
     h('p', {}, '造詞朗讀速度 ', [['慢', .7], ['一般', .9], ['快', 1.1]].map(([t, r]) =>
       h('button', { class: 'btn ghost-btn small' + (store.setting('rate') === r ? ' on' : ''), onclick: e => {
@@ -207,14 +209,21 @@ function play([mode, only]) {
   const all = pool();
   if (!only && !all.length) return go('#/home');
   const need = all.filter(c => store.stars(book.id, c, mode) < 3);
-  const queue = only ? [only] : [...shuffle(need), ...shuffle(all.filter(c => !need.includes(c)))];
   const back = only ? '#/learn/' + only : '#/chars';
   let i = 0, stop = null;
-  // 進度：選取範圍裡練過幾個字（跨天累積）；如果早就全部練過，就改算這一輪練了幾個
-  const many = !only && pickedLessons().length > 1;
-  const again = all.every(c => store.stars(book.id, c, mode));
-  const doneNow = new Set();
-  const progress = () => again ? doneNow.size : all.filter(c => store.stars(book.id, c, mode)).length;
+  // 多課一起練：神祕圖案（進度跨天累積）
+  const picks = pickedLessons().map(l => l.n);
+  const many = !only && picks.length > 1 && picks.every(n => book.pics[n]);
+  let q = many ? store.quest(book.id, picks, mode, all) : null;
+  // 這張圖案還沒練到的字先來，其次是還沒三顆星的字
+  const rank = c => (q?.done.has(c) ? 2 : 0) + (need.includes(c) ? 0 : 1);
+  const queue = only ? [only] : shuffle(all).sort((a, b) => rank(a) - rank(b));
+  const state = () => { const p = book.pics[q.pic], n = p.p.length, d = q.done.size; return { p, n, k: shown(d, all.length, n), d, next: toNext(d, all.length, n) }; };
+  const peek = () => {
+    const t = state();
+    openOverlay(h('div', { class: 'result' }, h('div', { class: 'big-pic' }, mystery(t.p, t.k)), h('h2', {}, '這是什麼圖案呢？'),
+      h('p', {}, `練了 ${t.d} 個字，共 ${all.length} 個。${t.k === t.n - 1 ? `再練 ${t.next} 個字，謎底就揭曉了！` : `再練 ${t.next} 個字，就會多看到一塊。`}`), h('button', { class: 'btn', onclick: closeOverlay }, '繼續練習')));
+  };
   leave = () => { stop?.(); hush(); closeOverlay(); };
   const turn = () => {
     stop?.(); closeOverlay();
@@ -225,27 +234,28 @@ function play([mode, only]) {
     const w = d.words.find(x => x[0].length > 1);
     const ask = w ? `${w[0]}的${c}` : c;
     const blanked = mode === 'blank' && w ? h('span', { class: 'word' }, [...w[0]].map((x, k) => h('span', { class: 'rb' }, h('b', { class: x === c ? 'hole' : '' }, x === c ? '' : x), zhuyin(w[1].split(/[\s　]+/)[k])))) : null;
-    const pc = progress() / all.length * 100;
-    show(many && h('div', { class: 'trip', role: 'progressbar', 'aria-valuenow': Math.round(pc), 'aria-label': `練了 ${progress()} 個字，共 ${all.length} 個` },
-      h('i', { style: { width: pc + '%' } }), MILESTONES.map(k => h('span', { class: pc >= k.at ? 'got' : '', style: { left: k.at + '%' } }, k.e))),
-    h('section', { class: 'panel' }, h('div', { class: 'ask' },
+    if (many && q.over) q = store.quest(book.id, picks, mode, all); // 上一張揭曉了，換新的
+    const t = many && state();
+    show(h('section', { class: 'panel' }, h('div', { class: 'ask' },
+      t && h('button', { class: 'mys-btn', 'aria-label': `神祕圖案，練了 ${t.d} 個字，共 ${all.length} 個`, onclick: peek }, mystery(t.p, t.k)),
       mode !== 'words' && (blanked || rubyWord(c, d.z)), mode !== 'words' && h('button', { class: 'icon-btn', 'aria-label': '念題目', onclick: () => speak(ask) }, '🔊'), starRow(store.stars(book.id, c, mode), 'sm')), body));
     stop = MOUNT[mode](body, d, async (n, r) => {
-      const before = progress();
       const won = store.record(book.id, book.lessons, c, mode, n);
-      doneNow.add(c);
-      const up = many && reached(before, progress(), all.length);
+      let up = null;
+      if (many) {
+        const a = state(); q.done.add(c); q.over = q.add(c); const b = state();
+        if (b.k > a.k) up = { ...b, fresh: b.k - a.k, over: q.over };
+      }
       await wait(350);
       result(c, n, WHY[mode === 'trace' || mode === 'blank' ? 'write' : mode](r), won, up);
     });
     if (mode !== 'words') sayChar(d); // 這裡不用語音合成：iPad 念完會把接下來的錄音壓小聲
   };
   function result(c, n, why, won, up) {
-    if (up) sfx.cheer(); else sfx.win();
+    if (up?.over) sfx.cheer(); else sfx.win();
     const last = i === queue.length - 1;
     openOverlay(h('div', { class: 'result' },
-      up && cheer(up, progress(), all.length),
-      h('div', { class: 'r-char' }, still(book.chars[c])), starRow(n, 'lg'),
+      up && reveal(up), !up && h('div', { class: 'r-char' }, still(book.chars[c])), starRow(n, up ? 'md' : 'lg'),
       h('h2', {}, ['', '完成了！', '很棒！', '太厲害了！'][n]), h('p', {}, why),
       h('div', { class: 'row mid' },
         h('button', { class: 'btn ghost-btn', onclick: turn }, '再玩一次'),
@@ -255,11 +265,12 @@ function play([mode, only]) {
   }
   turn();
 }
-function cheer(m, n, total) {
-  return h('div', { class: 'cheer' },
-    h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 24 }, (_, k) =>
-      h('i', { style: { left: (k * 41 % 100) + '%', animationDelay: (k % 8) * .09 + 's', background: ['#ffb400', '#cf1257', '#2b7fc4', '#22855a'][k % 4] } }))),
-    h('span', { class: 'c-e' }, m.e), h('b', {}, m.t), h('small', {}, `練了 ${n} 個字，共 ${total} 個（${Math.floor(n / total * 100)}%）`));
+const confetti = () => h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 24 }, (_, k) =>
+  h('i', { style: { left: (k * 41 % 100) + '%', animationDelay: (k % 8) * .09 + 's', background: ['#ffb400', '#cf1257', '#2b7fc4', '#22855a'][k % 4] } })));
+function reveal(u) {
+  return h('div', { class: 'cheer' + (u.over ? ' over' : '') }, u.over && confetti(), h('div', { class: 'big-pic' }, mystery(u.p, u.k, u.fresh)),
+    h('b', {}, u.over ? `謎底揭曉：${u.p.name}！` : guess(u.k, u.n)),
+    h('small', {}, u.over ? '已經收進收集冊了' : u.k === u.n - 1 ? `再練 ${u.next} 個字，謎底就揭曉` : `再練 ${u.next} 個字，就會再多看到一塊`));
 }
 function prize(id) {
   const [, lesson, mode] = id.split('/'), k = sticker(mode, +lesson), box = overlay.querySelector('.result');
@@ -271,10 +282,25 @@ function prize(id) {
 function openOverlay(el) { overlay.hidden = false; overlay.replaceChildren(el); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.querySelector('.btn:not(.ghost-btn)')?.focus({ preventScroll: true }); }
 function closeOverlay() { overlay.hidden = true; overlay.replaceChildren(); }
 
-// ---------- 貼紙簿 ----------
+// ---------- 收集冊：神祕圖案與貼紙 ----------
+const albumTabs = on => h('div', { class: 'tabs', role: 'group', 'aria-label': '收集冊' }, [['#/album', `神祕圖案 ${store.picCount()}`], ['#/stickers', `貼紙 ${store.stickerCount()}`]].map(([to, t], i) =>
+  h('button', { class: 'btn ghost-btn' + (i === on ? ' on' : ''), 'aria-pressed': String(i === on), onclick: () => go(to) }, t)));
+function album() {
+  header('收集冊', '#/home/' + book.id);
+  const got = book.lessons.filter(l => store.hasPic(store.picId(book.id, l.n))).length;
+  show(albumTabs(0), h('section', { class: 'panel' }, h('h2', { class: 'tab lime' }, `康軒國語第${book.vol}冊`),
+    h('p', { class: 'album-tip' }, got === book.lessons.length ? '全部收集到了，好厲害！' : `收集到 ${got} 張，共 ${book.lessons.length} 張。勾選兩課以上一起練，就會出現其中一課的神祕圖案。`),
+    h('div', { class: 'pics' }, book.lessons.map(l => {
+      const p = book.pics[l.n], date = store.hasPic(store.picId(book.id, l.n));
+      if (!date || !p) return h('div', { class: 'pic' }, h('span', { class: 'q' }, '?'), h('b', {}, '？？？'), h('small', {}, `第${l.n}課`));
+      const open = () => openOverlay(h('div', { class: 'result' }, h('div', { class: 'big-pic' }, mystery(p, p.p.length)), h('h2', {}, p.name),
+        h('p', {}, `第${l.n}課　${l.title}`), h('small', {}, `${date.replaceAll('-', '/')} 收集到`), h('button', { class: 'btn', onclick: closeOverlay }, '關閉')));
+      return h('button', { class: 'pic got', onclick: open }, mystery(p, p.p.length), h('b', {}, p.name), h('small', {}, `第${l.n}課`));
+    }))));
+}
 function stickers() {
-  header('貼紙簿', '#/home/' + book.id);
-  show(MODES.map(m => h('section', { class: 'panel' }, h('h2', { class: 'tab ' + ({ trace: 'blue', blank: 'lilac', words: 'lime', puzzle: 'pink' })[m.id] }, `${m.name}：${setName(m.id)}`),
+  header('收集冊', '#/home/' + book.id);
+  show(albumTabs(1), MODES.map(m => h('section', { class: 'panel' }, h('h2', { class: 'tab ' + ({ trace: 'blue', blank: 'lilac', words: 'lime', puzzle: 'pink' })[m.id] }, `${m.name}：${setName(m.id)}`),
     h('div', { class: 'album' }, book.lessons.map(l => {
       const got = store.hasSticker(store.stickerId(book.id, l.n, m.id)), k = sticker(m.id, l.n);
       const full = l.chars.filter(c => store.stars(book.id, c, m.id) === 3).length;
@@ -284,7 +310,7 @@ function stickers() {
 }
 
 // ---------- 路由 ----------
-const PAGES = { home, chars, learn, play, stickers };
+const PAGES = { home, chars, learn, play, album, stickers };
 let nav = 0;
 async function route() {
   const my = ++nav;

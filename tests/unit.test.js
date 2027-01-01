@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { reached } from '../js/cheer.js';
 import { judge, writeStars, wordStars, puzzleStars } from '../js/match.js';
 
 globalThis.window = {}; globalThis.localStorage = { getItem: () => null, setItem() {} };
+const { shown, toNext } = await import('../js/mystery.js');
 const { snapTo } = await import('../js/modes/puzzle.js');
 const { makeQuiz } = await import('../js/modes/words.js');
 const book = JSON.parse(readFileSync(new URL('../data/k115-2a.json', import.meta.url)));
@@ -73,6 +73,15 @@ test('拼片：放在正確位置附近會吸附，放遠了不會', () => {
 test('星星規則', () => {
   assert.deepEqual([5, 4, 3, 2, 0].map(wordStars), [3, 2, 2, 1, 1]);
   assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(a => puzzleStars(...a)), [3, 2, 2, 1]);
-  assert.deepEqual([[11, 0, 0], [11, 1, 0], [11, 9, 0], [11, 0, 1], [11, 0, 2]].map(a => writeStars(...a)), [3, 2, 2, 2, 1]);
-  assert.equal(reached(3, 4, 36).at, 10); assert.equal(reached(17, 18, 36).at, 50); assert.equal(reached(18, 19, 36), null); assert.equal(reached(35, 36, 36).at, 100); assert.equal(reached(36, 36, 36), null);
+  assert.deepEqual([[0, 0], [5, 0], [6, 0], [10, 0], [11, 0], [0, 1], [5, 3], [6, 1], [0, 4]].map(a => writeStars(...a)), [3, 3, 2, 2, 1, 2, 2, 1, 1]);
+});
+
+test('神祕圖案：逐塊露出，最後一塊留到全部練完', () => {
+  const pics = JSON.parse(readFileSync(new URL('../data/pics-k115-2a.json', import.meta.url)));
+  assert.equal(Object.keys(pics).length, 12);
+  for (const n in pics) { assert.equal(pics[n].p.length, 12); assert.ok(existsSync(new URL(`../assets/pics/k115-2a/${n}.webp`, import.meta.url))); }
+  for (const total of [2, 7, 36, 216]) for (let d = 0, last = 0; d <= total; d++) {
+    const k = shown(d, total, 12); assert.ok(k >= last); last = k; assert.equal(k === 12, d === total);
+    if (d < total) assert.ok(shown(d + toNext(d, total, 12), total, 12) > k);
+  }
 });

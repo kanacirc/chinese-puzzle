@@ -82,7 +82,7 @@ def main():
     def sound(z, i):   # 少數字沒有官方音檔，改用完全同音的字
         return i if i in have_wav else next((x['id'] for c in homo[z] for x in chars[c] if x['z'] == z and x['id'] in have_wav), None)
     audio, books = set(), []
-    for path in sorted(glob.glob(ROOT + '/tools/books/*.json')):
+    for path in sorted(glob.glob(ROOT + '/tools/books/k*.json')):
         B = json.load(open(path)); out = {}
         for w in B['extra']: print('補充詞', w, '（簡編本已收）' if w in words else '（簡編本未收）')
         words.update({w: z for w, z in B['extra'].items() if w not in words}); real |= set(B['extra'])
@@ -134,7 +134,7 @@ def main():
                 audio.add(out[c]['a'])
         json.dump({'lessons': [{k: l[k] for k in ('n', 'title', 'chars', 'read')} for l in B['lessons']], 'chars': out},
                   open(f"{ROOT}/data/{B['id']}.json", 'w'), ensure_ascii=False, separators=(',', ':'))
-        books.append({**{k: B[k] for k in ('id', 'grade', 'sem', 'vol')}, 'file': B['id'] + '.json'})
+        books.append({**{k: B[k] for k in ('id', 'grade', 'sem', 'vol')}, 'file': B['id'] + '.json', **({'pics': f"pics-{B['id']}.json"} if os.path.exists(f"{ROOT}/data/pics-{B['id']}.json") else {})})
         print(B['id'], len(out), '字')
     have = {(b['grade'], b['sem']) for b in books}
     books += [{'id': f'{g}-{s}', 'grade': g, 'sem': s, 'vol': g * 2 - 2 + s} for g in range(1, 7) for s in (1, 2) if (g, s) not in have]
