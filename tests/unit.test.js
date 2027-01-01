@@ -70,10 +70,11 @@ test('拼片：放在正確位置附近會吸附，放遠了不會', () => {
   }
 });
 
-test('拼片：同名筆畫可以互換，吸到最近的空位', () => {
+test('拼片：同一種筆畫可以互換，吸到最近的空位', () => {
+  const kind = n => ({ 豎撇: '撇', 長頓點: '點' })[n] || n;
   for (const c of chars) {
     const st = c.strokes.map(s => ({ ...s, c: [(s.b[0] + s.b[2]) / 2, (s.b[1] + s.b[3]) / 2] })), left = st.map((_, i) => i);
-    for (const i of left) for (const j of left) assert.equal(snapTo(st, left, i, st[j].c) === j, st[i].n === st[j].n, `${c.c} 第 ${i + 1} 片放到第 ${j + 1} 筆`);
+    for (const i of left) for (const j of left) assert.equal(snapTo(st, left, i, st[j].c) === j, kind(st[i].n) === kind(st[j].n), `${c.c} 第 ${i + 1} 片放到第 ${j + 1} 筆`);
   }
 });
 
