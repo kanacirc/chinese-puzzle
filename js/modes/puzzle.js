@@ -51,10 +51,10 @@ export function mountPuzzle(root, data, { done }) {
     if (busy || dead || e.button > 0) return;
     e.preventDefault(); busy = true;
     const i = +el.dataset.i, r = svg.getBoundingClientRect(), k = r.width / SIZE;
-    const fly = s('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, class: 'board fly', width: r.width, height: r.height }, strokePath(st[i], 'ink held'));
+    const fly = s('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, class: 'fly', style: `width:${r.width}px;height:${r.height}px` }, strokePath(st[i], 'ink held'));
     document.body.append(fly);
     el.classList.add('out');
-    const lift = e.pointerType === 'touch' ? 46 : 0; // 手指不要蓋住拼片
+    const lift = e.pointerType === 'touch' ? 40 : 0; // 手指不要蓋住拼片
     let cx, cy;
     const move = ev => {
       if (ev.pointerId !== e.pointerId) return;

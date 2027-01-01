@@ -6,6 +6,7 @@ import { board, strokePath, writeStroke, still, s } from './glyph.js';
 import { mountWrite } from './modes/write.js';
 import { mountWords } from './modes/words.js';
 import { mountPuzzle } from './modes/puzzle.js';
+import { MILESTONES, reached } from './cheer.js';
 import { sticker, setName } from './stickers.js';
 
 const app = document.getElementById('app'), bar = document.getElementById('bar'), overlay = document.getElementById('overlay');
@@ -45,7 +46,7 @@ function header(title, back) {
     h('button', { class: 'btn small', onclick: () => go('#/stickers') }, '貼紙簿 ', h('b', {}, String(store.stickerCount()))),
     snd);
 }
-const show = (...kids) => { app.replaceChildren(...kids.flat()); scrollTo(0, 0); };
+const show = (...kids) => { app.replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); };
 
 // ---------- 選擇範圍 ----------
 async function home([id]) {
@@ -195,7 +196,7 @@ const MOUNT = {
   puzzle: (r, d, done) => mountPuzzle(r, d, { done }),
 };
 const WHY = {
-  write: r => r.hints ? `看了 ${r.hints} 次提示` : r.wrong ? `寫錯 ${r.wrong} 次` : '一次都沒寫錯！',
+  write: r => [r.wrong && `筆順或方向錯 ${r.wrong} 次`, r.hints && `看了 ${r.hints} 次提示`].filter(Boolean).join('，') || '筆順全部正確！',
   words: r => `答對 ${r.right} 題`,
   puzzle: r => `${r.inOrder ? '筆順正確' : '筆順不太對'}，${r.wrong ? `放錯 ${r.wrong} 次` : '全部一次放對'}`,
 };
@@ -209,6 +210,11 @@ function play([mode, only]) {
   const queue = only ? [only] : [...shuffle(need), ...shuffle(all.filter(c => !need.includes(c)))];
   const back = only ? '#/learn/' + only : '#/chars';
   let i = 0, stop = null;
+  // 進度：選取範圍裡練過幾個字（跨天累積）；如果早就全部練過，就改算這一輪練了幾個
+  const many = !only && pickedLessons().length > 1;
+  const again = all.every(c => store.stars(book.id, c, mode));
+  const doneNow = new Set();
+  const progress = () => again ? doneNow.size : all.filter(c => store.stars(book.id, c, mode)).length;
   leave = () => { stop?.(); hush(); closeOverlay(); };
   const turn = () => {
     stop?.(); closeOverlay();
@@ -219,28 +225,41 @@ function play([mode, only]) {
     const w = d.words.find(x => x[0].length > 1);
     const ask = w ? `${w[0]}的${c}` : c;
     const blanked = mode === 'blank' && w ? h('span', { class: 'word' }, [...w[0]].map((x, k) => h('span', { class: 'rb' }, h('b', { class: x === c ? 'hole' : '' }, x === c ? '' : x), zhuyin(w[1].split(/[\s　]+/)[k])))) : null;
-    show(h('section', { class: 'panel' }, h('div', { class: 'ask' },
+    const pc = progress() / all.length * 100;
+    show(many && h('div', { class: 'trip', role: 'progressbar', 'aria-valuenow': Math.round(pc), 'aria-label': `練了 ${progress()} 個字，共 ${all.length} 個` },
+      h('i', { style: { width: pc + '%' } }), MILESTONES.map(k => h('span', { class: pc >= k.at ? 'got' : '', style: { left: k.at + '%' } }, k.e))),
+    h('section', { class: 'panel' }, h('div', { class: 'ask' },
       mode !== 'words' && (blanked || rubyWord(c, d.z)), mode !== 'words' && h('button', { class: 'icon-btn', 'aria-label': '念題目', onclick: () => speak(ask) }, '🔊'), starRow(store.stars(book.id, c, mode), 'sm')), body));
     stop = MOUNT[mode](body, d, async (n, r) => {
+      const before = progress();
       const won = store.record(book.id, book.lessons, c, mode, n);
+      doneNow.add(c);
+      const up = many && reached(before, progress(), all.length);
       await wait(350);
-      result(c, n, WHY[mode === 'trace' || mode === 'blank' ? 'write' : mode](r), won);
+      result(c, n, WHY[mode === 'trace' || mode === 'blank' ? 'write' : mode](r), won, up);
     });
-    if (mode !== 'words') speak(ask);
+    if (mode !== 'words') sayChar(d); // 這裡不用語音合成：iPad 念完會把接下來的錄音壓小聲
   };
-  function result(c, n, why, won) {
-    sfx.win();
+  function result(c, n, why, won, up) {
+    if (up) sfx.cheer(); else sfx.win();
     const last = i === queue.length - 1;
     openOverlay(h('div', { class: 'result' },
+      up && cheer(up, progress(), all.length),
       h('div', { class: 'r-char' }, still(book.chars[c])), starRow(n, 'lg'),
       h('h2', {}, ['', '完成了！', '很棒！', '太厲害了！'][n]), h('p', {}, why),
       h('div', { class: 'row mid' },
         h('button', { class: 'btn ghost-btn', onclick: turn }, '再玩一次'),
         last ? h('button', { class: 'btn', onclick: () => go(back) }, '完成') : h('button', { class: 'btn', onclick: () => { i++; turn(); } }, '下一個字'))));
-    speak(['', '完成了', '很棒', '太厲害了'][n]);
+    if (mode === 'words') speak(['', '完成了', '很棒', '太厲害了'][n]);
     if (won) setTimeout(() => prize(won), 900);
   }
   turn();
+}
+function cheer(m, n, total) {
+  return h('div', { class: 'cheer' },
+    h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 24 }, (_, k) =>
+      h('i', { style: { left: (k * 41 % 100) + '%', animationDelay: (k % 8) * .09 + 's', background: ['#ffb400', '#cf1257', '#2b7fc4', '#22855a'][k % 4] } }))),
+    h('span', { class: 'c-e' }, m.e), h('b', {}, m.t), h('small', {}, `練了 ${n} 個字，共 ${total} 個（${Math.floor(n / total * 100)}%）`));
 }
 function prize(id) {
   const [, lesson, mode] = id.split('/'), k = sticker(mode, +lesson), box = overlay.querySelector('.result');

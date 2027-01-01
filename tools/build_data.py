@@ -49,14 +49,16 @@ def stroke_data(d, ch, fix, radical):
 
 def first_sound(raw):
     """官方單字音檔開頭第一段就是字音，後面接部首筆畫；只節錄開頭那一段"""
-    w = wave.open(io.BytesIO(raw)); r = w.getframerate(); a = array.array('h', w.readframes(w.getnframes())); H = r // 100
-    e = [max(map(abs, a[i:i + H]), default=0) for i in range(0, r * 3, H)]; pk = max(e[:120]); last = 0; s = None
+    w = wave.open(io.BytesIO(raw)); r = w.getframerate(); pcm = w.readframes(w.getnframes())
+    # 官方檔案的聲音資料裡又包了一層 WAV 檔頭，不切掉的話開頭會「喀」一聲
+    if pcm[:4] == b'RIFF': pcm = pcm[pcm.index(b'data') + 8:]
+    a = array.array('h', pcm); H = r // 100
+    e = [max(map(abs, a[i:i + H]), default=0) for i in range(0, r * 2, H)]; pk = max(e[:60]); last = 0
     for i, v in enumerate(e):
-        if v > pk * .03:
-            if s is None: s = i
-            last = i
-        elif s is not None and i - last > 25 and last - s > 12: break
-    return max(0, s - 2) / 100, (last + 6) / 100
+        if v > pk * .15: last = i
+        elif i - last > 25 and last > 12: break      # 字音後面至少停 0.25 秒才接部首
+    s = next(i for i, v in enumerate(e) if v > pk * .06)
+    return pcm, r, max(0, s - 2) / 100, (last + 6) / 100
 
 def main():
     ap = argparse.ArgumentParser()
@@ -145,9 +147,9 @@ def main():
         if f[:-4] not in want: os.remove(dst + f)
     blob = {i: zf.read(f'word_wav/word_wav/{i}.wav') for i in want if not os.path.exists(f'{dst}{i}.mp3')}
     def clip(i):
-        a, b = first_sound(blob[i])
+        pcm, rate, a, b = first_sound(blob[i])
         if not .2 < b - a < 1.2: print('音檔長度怪', i, a, b)
-        subprocess.run(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-ss', str(a), '-to', str(b), '-ac', '1', '-b:a', '48k', f'{dst}{i}.mp3'], input=blob[i], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 's16le', '-ar', str(rate), '-ac', '1', '-i', 'pipe:0', '-ss', str(a), '-to', str(b), '-b:a', '48k', f'{dst}{i}.mp3'], input=pcm, check=True)
     with concurrent.futures.ThreadPoolExecutor(4) as ex: list(ex.map(clip, blob))
     print('音檔', len(want), '；沒有聲音的字：', [c for c, x in out.items() if not x['a']])
 

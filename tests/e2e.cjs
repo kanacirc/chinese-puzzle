@@ -64,15 +64,59 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       assert.equal(await stars(p), 3); await p.waitForTimeout(700); await p.shot('result');
       assert.deepEqual((await p.evaluate(() => __spoken)).slice(0, S.length), S.map(s => s.n));
     },
-    async 筆順大師寫錯會提示() {
-      const p = await open(); await start(p, 'blank', '只'); const S = book.chars['只'].strokes;
-      assert.equal(await p.locator('.ghost .g').count(), 0); await p.shot('blank');
-      await draw(p, S[2].t); assert.match(await p.textContent('.tip'), /第 3 筆/);
-      await draw(p, S[0].t, true); assert.match(await p.textContent('.tip'), /方向反了/);
-      assert.equal(await p.locator('.peek').count(), 0);
-      await draw(p, S[0].t, true); await p.waitForSelector('.peek', { state: 'attached' });
-      for (const s of S) await draw(p, s.t);
-      assert.equal(await stars(p), 2);
+    async 提示與計分() {
+      const c = '只', S = book.chars[c].strokes, shift = (t, d) => t.map(([x, y]) => [x + d, y]);
+      const finish = async p => { for (const s of S) await draw(p, s.t); return stars(p); };
+      await Promise.all([
+        async () => { // 差一點點不算錯，也不會自動提示
+          const p = await open(); await start(p, 'trace', c);
+          for (let k = 0; k < 4; k++) { await draw(p, shift(S[0].t, 750)); assert.match(await p.textContent('.tip'), /差一點點/); }
+          assert.equal(await p.locator('.peek, .blink').count(), 0); assert.equal(await finish(p), 3);
+        },
+        async () => { // 新手練習筆順錯：不閃提示，也不會三顆星
+          const p = await open(); await start(p, 'trace', c);
+          await draw(p, S[2].t); assert.match(await p.textContent('.tip'), /第 3 筆/); assert.equal(await p.locator('.blink').count(), 0);
+          await draw(p, S[0].t, true); assert.match(await p.textContent('.tip'), /方向反了/);
+          assert.equal(await finish(p), 2); assert.match(await p.textContent('.result'), /錯 2 次/);
+        },
+        async () => { // 空白模式筆順錯：閃一下正確的筆畫，不算看提示
+          const p = await open(); await start(p, 'blank', c); assert.equal(await p.locator('.ghost .g').count(), 0);
+          await draw(p, S[2].t); await p.waitForSelector('.blink', { state: 'attached' }); await p.waitForTimeout(220); await p.shot('blank-blink');
+          await p.waitForSelector('.blink', { state: 'detached' }); assert.equal(await finish(p), 2);
+          assert.doesNotMatch(await p.textContent('.result'), /提示/);
+        },
+        async () => { // 自己按提示
+          const p = await open(); await start(p, 'blank', c); await p.click('.hint-btn'); await p.waitForSelector('.peek', { state: 'attached' });
+          assert.equal(await finish(p), 2); assert.match(await p.textContent('.result'), /看了 1 次提示/);
+        },
+      ].map(f => f()));
+    },
+    async 寫很快也跟得上() {
+      const p = await open(); await start(p, 'trace', '胖'); const S = book.chars['胖'].strokes, m = await at(p, 'svg.write');
+      for (const s of S) { // 每筆只有轉折點，中間沒有停頓
+        const t = s.t.map(m); await p.mouse.move(...t[0]); await p.mouse.down(); for (const q of t.slice(1)) await p.mouse.move(...q); await p.mouse.up();
+      }
+      assert.equal(await stars(p), 3); assert.equal(await p.locator('canvas.pen').count(), 0);
+      await start(p, 'trace', '力'); const t = book.chars['力'].strokes[1].t.map(await at(p, 'svg.write'));
+      await p.mouse.move(...t[0]); await p.mouse.down(); for (const q of t.slice(1)) await p.mouse.move(...q);
+      const px = await p.evaluate(([x, y]) => { const c = document.querySelector('canvas.pen'), r = c.getBoundingClientRect(), k = c.width / r.width; return c.getContext('2d').getImageData((x - r.left) * k, (y - r.top) * k, 1, 1).data[3]; }, t.at(-1));
+      assert.ok(px > 0, '線要畫到手指的位置');
+    },
+    async 多課一起練的鼓勵() {
+      const p = await open(); await p.goto(url); const all = [...book.lessons[0].chars + book.lessons[1].chars], left = all.filter(c => '力只'.includes(c));
+      await p.evaluate(([all]) => { const stars = {}; all.filter(c => c !== '力').slice(0, 17).forEach(c => { stars['k115-2a/' + c] = { trace: 2 }; });
+        localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ stars, picked: { 'k115-2a': [1, 2] } })); }, [all]);
+      await p.reload(); await p.goto(url + '#/play/trace'); await p.waitForSelector('.trip');
+      assert.match(await p.getAttribute('.trip', 'aria-label'), /17 個字，共 36/);
+      for (let k = 0; k < 40; k++) { // 換到還沒練過的字，寫完剛好 50%
+        const c = await p.evaluate(() => document.querySelector('.ask .rb b').textContent), isNew = await p.locator('.ask .stars .on').count() === 0;
+        for (const s of book.chars[c].strokes) await draw(p, s.t);
+        await p.waitForSelector('.result');
+        if (isNew) { await p.waitForSelector('.cheer'); assert.match(await p.textContent('.cheer'), /一半了.*18 個字，共 36/); await p.waitForTimeout(500); await p.shot('cheer'); break; }
+        assert.equal(await p.locator('.cheer').count(), 0); await p.click('text=下一個字'); await p.waitForSelector('.result', { state: 'detached' });
+      }
+      await p.click('text=下一個字'); await p.waitForTimeout(300); await p.shot('trip');
+      const q = await open(); await start(q, 'trace', '力'); assert.equal(await q.locator('.trip').count(), 0); // 單字練習不顯示
     },
     async 造詞高手() {
       await Promise.all([[0, 3], [2, 2], [3, 1]].map(async ([wrong, want]) => {
@@ -97,6 +141,8 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
           const b = await p.locator(`.piece[data-i="${i}"]`).boundingBox();
           await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.mouse.move(...m(to), { steps: 6 });
           if (want === 3 && i === 3) await p.shot('puzzle-drag');
+          const f = await p.locator('.fly path').boundingBox(), [tx, ty] = m(to); // 拼片要跟著手指
+          assert.ok(Math.abs(f.x + f.width / 2 - tx) < 6 && Math.abs(f.y + f.height / 2 - ty) < 6, `拼片偏離手指 ${f.x + f.width / 2 - tx}, ${f.y + f.height / 2 - ty}`);
           await p.mouse.up();
         };
         if (slip) { const q = mid(S[1]); await drag(1, [q[0] + 500, q[1] + 700]); await p.waitForTimeout(400); assert.equal(await p.locator('.piece').count(), 6); }

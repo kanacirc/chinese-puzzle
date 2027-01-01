@@ -41,9 +41,20 @@ export function speak(text, { rate = setting('rate'), quiet = false } = {}) {
 // ---------- 真人錄音 ----------
 let strokeAudio = {}, playing = [];
 const bufs = {};
+let out;
+function output() { // 錄音偏小聲，放大後用壓縮器避免破音
+  if (!out) { out = ac.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 8; out.attack.value = .003; out.release.value = .1; out.connect(ac.destination); }
+  return out;
+}
+/** 每段錄音的音量不一，算出各自要放大幾倍 */
+export function loudness(d) {
+  let peak = 0; for (const v of d) peak = Math.max(peak, Math.abs(v));
+  let sum = 0, n = 0; for (const v of d) if (Math.abs(v) > peak * .05) { sum += v * v; n++; }
+  return Math.min(.28 / (Math.sqrt(sum / n) || 1), 12);
+}
 const clip = id => bufs[id] ||= fetch(`data/audio/${id}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-  .then(b => new Promise((ok, no) => audio().decodeAudioData(b, ok, no))).catch(e => { delete bufs[id]; throw e; });
-export function setStrokeAudio(map) { strokeAudio = map; }
+  .then(b => new Promise((ok, no) => audio().decodeAudioData(b, ok, no))).then(b => ({ b, gain: loudness(b.getChannelData(0)) })).catch(e => { delete bufs[id]; throw e; });
+export function setStrokeAudio(map) { strokeAudio = map; if (audio()) Object.values(map).forEach(id => clip(id).catch(() => {})); } // 先載好，第一筆才不會慢
 
 /** 依序播放幾段錄音；播完才 resolve。失敗時退回語音合成 */
 async function play(ids, fallback) {
@@ -58,9 +69,12 @@ async function play(ids, fallback) {
     if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise((_, no) => setTimeout(no, 400, new Error('suspended')))]);
     if (my !== token) return;
     let t = ac.currentTime + 0.03;
-    for (const b of list) {
-      const n = ac.createBufferSource(); n.buffer = b; n.connect(ac.destination); n.start(t);
-      playing.push(n); t += b.duration * 0.9; // 稍微接緊一點，聽起來像一個詞
+    for (const { b, gain } of list) {
+      const n = ac.createBufferSource(), g = ac.createGain(), end = t + b.duration;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .008);
+      g.gain.setValueAtTime(gain, end - .05); g.gain.linearRampToValueAtTime(0, end);
+      n.buffer = b; n.connect(g).connect(output()); n.start(t);
+      playing.push(n); t = end - .06; // 稍微接緊一點，聽起來像一個詞
     }
     await new Promise(r => setTimeout(r, (t - ac.currentTime) * 1000 + 60));
   } catch { if (my === token) { token--; return speak(fallback, { quiet: true }); } }
@@ -86,5 +100,6 @@ export const sfx = {
   ok: () => { tone(880, 0, .12); tone(1320, .08, .18); },
   no: () => tone(190, 0, .22, 'triangle', .16),
   snap: () => tone(620, 0, .07, 'square', .05),
+  cheer: () => [523, 659, 784, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * .12, .35, 'triangle', .16)),
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .1, .3)),
 };

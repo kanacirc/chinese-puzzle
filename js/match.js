@@ -64,8 +64,9 @@ export function judge(user, strokes, want) {
   return { r: 'no' };
 }
 
+/** wrong 只算筆順或方向錯；「差一點點」不算。沒看提示又沒寫錯三顆星，提示看太多一顆星，其餘兩顆星 */
 export function writeStars(n, wrong, hints) {
-  if (!hints && wrong <= Math.max(1, Math.floor(n / 6))) return 3;
+  if (!hints && !wrong) return 3;
   return hints <= Math.max(1, Math.floor(n / 6)) ? 2 : 1;
 }
 export const wordStars = right => right >= 5 ? 3 : right >= 3 ? 2 : 1;

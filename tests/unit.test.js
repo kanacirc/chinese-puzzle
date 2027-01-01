@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { reached } from '../js/cheer.js';
 import { judge, writeStars, wordStars, puzzleStars } from '../js/match.js';
 
 globalThis.window = {}; globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -72,5 +73,6 @@ test('拼片：放在正確位置附近會吸附，放遠了不會', () => {
 test('星星規則', () => {
   assert.deepEqual([5, 4, 3, 2, 0].map(wordStars), [3, 2, 2, 1, 1]);
   assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(a => puzzleStars(...a)), [3, 2, 2, 1]);
-  assert.equal(writeStars(11, 0, 0), 3); assert.equal(writeStars(11, 4, 1), 2); assert.equal(writeStars(11, 20, 5), 1);
+  assert.deepEqual([[11, 0, 0], [11, 1, 0], [11, 9, 0], [11, 0, 1], [11, 0, 2]].map(a => writeStars(...a)), [3, 2, 2, 2, 1]);
+  assert.equal(reached(3, 4, 36).at, 10); assert.equal(reached(17, 18, 36).at, 50); assert.equal(reached(18, 19, 36), null); assert.equal(reached(35, 36, 36).at, 100); assert.equal(reached(36, 36, 36), null);
 });
