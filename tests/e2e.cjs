@@ -108,7 +108,7 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       assert.ok(px > 0, '線要畫到手指的位置');
     },
     async 神祕圖案與收集冊() {
-      const p = await open(); await p.goto(url); const all = [...book.lessons[0].chars + book.lessons[1].chars];
+      const p = await open(); await p.goto(url); await p.waitForSelector('.lesson'); const all = [...book.lessons[0].chars + book.lessons[1].chars];
       // 已經練了 35 個字、只剩「力」；進度用舊紀錄的星星接續
       await p.evaluate(([all]) => { const stars = {}; all.filter(c => c !== '力').slice(0, 32).forEach(c => { stars['k115-2a/' + c] = { trace: 2 }; });
         localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ stars, picked: { 'k115-2a': [1, 2] } })); }, [all]);
@@ -166,7 +166,7 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       }));
     },
     async 整課三星得到貼紙() {
-      const p = await open(); await p.goto(url); const L = book.lessons[0].chars, last = '只';
+      const p = await open(); await p.goto(url); await p.waitForSelector('.lesson'); const L = book.lessons[0].chars, last = '只';
       await p.evaluate(([L, last]) => {
         const stars = {}; for (const c of L) if (c !== last) stars['k115-2a/' + c] = { trace: 3 };
         localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ stars, stickers: { 'k115-2a/2/words': '2026-09-10', 'k115-2a/4/puzzle': '2026-09-12' } }));
@@ -181,11 +181,15 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
     async 直式平板與手機() {
       for (const [n, width, height] of [['wide', 1024, 768], ['tablet', 768, 1024], ['phone', 390, 844]]) {
         const p = await open({ viewport: { width, height }, isMobile: true });
-        await p.goto(url); await p.evaluate(() => localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ picked: { 'k115-2a': [4, 5] } }))); await p.reload();
+        await p.goto(url); await p.waitForSelector('.lesson'); await p.evaluate(() => localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ picked: { 'k115-2a': [4, 5] } }))); await p.reload();
         for (const [k, h] of [['home', '#/home'], ['learn', '#/learn/籃'], ['trace', '#/play/trace/籃'], ['puzzle', '#/play/puzzle/籃'], ['words', '#/play/words/蝴'], ['stickers', '#/stickers'], ['mystery', '#/play/blank'], ['album', '#/album']]) {
           await p.goto(url + encodeURI(h)); await p.waitForTimeout(450); await p.shot(`${n}-${k}`);
           if (k === 'puzzle') { // 拼片和格子要同時在畫面裡，不然沒辦法拖
             const last = await p.locator('.piece').last().boundingBox(); assert.ok(last.y + last.height <= height, `${n} 拼片超出畫面 ${last.y + last.height}`);
+          }
+          if (k === 'mystery') { // 圖案不能蓋到寫字的格子
+            const m = await p.locator('.mys-btn').boundingBox(), g = await p.locator('svg.write').boundingBox();
+            assert.ok(m.y + m.height <= g.y + 1 || m.x >= g.x + g.width, `${n} 圖案蓋到格子`);
           }
           const w = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(w <= width, `${n} ${k} 橫向溢出 ${w}`);
         }
