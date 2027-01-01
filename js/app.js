@@ -107,8 +107,8 @@ function about() {
         store.setting('rate', r); [...e.target.parentNode.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b === e.target)); speak('希望，快樂');
       } }, t))),
     h('p', {}, h('button', { class: 'btn ghost-btn small', onclick: () => {
-      if (confirm('要清除所有星星和貼紙嗎？清掉就找不回來了。')) { store.reset(); route(); }
-    } }, '清除所有星星和貼紙')),
+      if (confirm('要清除所有星星、貼紙和神祕圖案嗎？清掉就找不回來了。')) { store.reset(); route(); alert('已經清除了。星星、貼紙和神祕圖案都從頭開始。'); }
+    } }, '清除所有星星、貼紙和圖案')),
     h('p', { class: 'src' }, '注音、部首與造詞節錄自中華民國教育部《國語辭典簡編本》（版本 2014_20260929，創用 CC 姓名標示－禁止改作 3.0 臺灣，', h('a', { href: 'data/教育部國語辭典簡編本公眾授權使用說明.pdf' }, '使用說明'), '）；筆順依教育部《國字標準字體筆順學習網》；生字表依教育部教育雲《教育百科》；筆畫名稱依康軒「認識筆畫名稱」表。本遊戲並非教育部或康軒文教出品。'));
 }
 
@@ -334,4 +334,8 @@ async function route() {
   }
 }
 addEventListener('hashchange', route);
+// 別的分頁改了紀錄，或從背景回到這一頁：更新畫面（練習到一半就不打斷）
+const refresh = () => { store.load(); if (book && !location.hash.startsWith('#/play') && !location.hash.startsWith('#/learn')) route(); };
+addEventListener('storage', refresh);
+addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 route();

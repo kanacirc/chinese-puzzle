@@ -209,6 +209,19 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       await p.waitForTimeout(300); await p.shot('album');
       await p.reload(); await p.waitForSelector('.album'); assert.equal(await p.locator('.sticker:not(.empty)').count(), 3);
     },
+    async 清除紀錄() {
+      const c = await br.newContext({ viewport: { width: 768, height: 1024 } }), p = await c.newPage(), q = await c.newPage(); [p, q].forEach(x => x.setDefaultTimeout(8000));
+      const KEY = 'chinese-puzzle.v1', left = () => p.evaluate(k => { const s = JSON.parse(localStorage[k]); return [s.stars, s.stickers, s.pics, s.quests].map(x => Object.keys(x).length).join(); }, KEY);
+      await p.goto(url); await p.waitForSelector('.lesson');
+      await p.evaluate(k => localStorage.setItem(k, JSON.stringify({ stars: { 'k115-2a/年': { trace: 3 } }, stickers: { 'k115-2a/1/trace': '2027-01-01' }, pics: { 'k115-2a/1': '2027-01-01' }, quests: { x: { done: [] } }, picked: { 'k115-2a': [1, 2] }, rate: 0.7 })), KEY);
+      await p.reload(); await p.waitForSelector('.l-st .got'); await q.goto(url); await q.waitForSelector('.l-st .got'); // 另一個分頁也開著
+      p.on('dialog', d => d.accept()); await p.click('.about summary'); await p.click('text=清除所有星星、貼紙和圖案');
+      await p.waitForSelector('.l-st .got', { state: 'detached' }); assert.equal(await left(), '0,0,0,0'); assert.match(await p.textContent('#bar'), /收集冊 0/);
+      await q.waitForSelector('.l-st .got', { state: 'detached' }); // 另一頁也會跟著更新
+      await q.click('.lesson >> nth=3'); await p.waitForTimeout(150); assert.equal(await left(), '0,0,0,0'); // 在另一頁操作，舊紀錄不能跑回來
+      await p.goto(url + '#/stickers'); await p.reload(); await p.waitForSelector('.album'); assert.equal(await p.locator('.sticker:not(.empty)').count(), 0);
+      assert.equal(await p.evaluate(k => JSON.parse(localStorage[k]).rate, KEY), 0.7); // 設定留著
+    },
     async 直式平板與手機() {
       for (const [n, width, height] of [['wide', 1024, 768], ['tablet', 768, 1024], ['phone', 390, 844]]) {
         const p = await open({ viewport: { width, height }, isMobile: true });
