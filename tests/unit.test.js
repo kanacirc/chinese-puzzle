@@ -64,7 +64,7 @@ test('拼片：放在正確位置附近會吸附，放遠了不會', () => {
   for (const c of chars) {
     const st = c.strokes.map(s => ({ ...s, c: [(s.b[0] + s.b[2]) / 2, (s.b[1] + s.b[3]) / 2] })), left = st.map((_, i) => i);
     st.forEach((s, i) => {
-      assert.ok(snapTo(st, left, i, [s.c[0] + 60, s.c[1] - 60]) >= 0, c.c + i);
+      assert.ok(snapTo(st, left, i, [s.c[0] + 200, s.c[1] - 200]) >= 0, c.c + i);
       assert.equal(snapTo(st, [i], i, [s.c[0] + 400, s.c[1]]), -1);
     });
   }

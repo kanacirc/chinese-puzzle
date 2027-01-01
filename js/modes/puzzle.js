@@ -4,19 +4,20 @@ import { board, strokePath, s, SIZE } from '../glyph.js';
 import { puzzleStars, resample } from '../match.js';
 import { sayStroke, sfx } from '../speech.js';
 
-const NEAR = 190; // 吸附距離（2048 格）
+const NEAR = 300;   // 吸附距離（格子寬是 2048，約 15%）
+const ALMOST = 480; // 再遠一點算「差一點點」：拼片會回去，但不算放錯
 
 /** 兩個拼片長得幾乎一樣（例如並排的橫），放在彼此的位置也算對 */
 export function alike(a, b) {
   if (a.n !== b.n) return false;
   const [A, B] = [a, b].map(x => resample(x.t, 12).map(p => [p[0] - x.c[0], p[1] - x.c[1]]));
-  return A.every((p, i) => Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) < 75);
+  return A.every((p, i) => Math.hypot(p[0] - B[i][0], p[1] - B[i][1]) < 120);
 }
 
 /** 拼片 i 放在 pos（拼片中心）時，會吸到哪一筆？沒有就 -1。距離差不多時優先筆順在前的 */
-export function snapTo(strokes, left, i, pos) {
+export function snapTo(strokes, left, i, pos, near = NEAR) {
   const d = j => Math.hypot(pos[0] - strokes[j].c[0], pos[1] - strokes[j].c[1]);
-  const can = left.filter(j => (j === i || alike(strokes[i], strokes[j])) && d(j) < NEAR);
+  const can = left.filter(j => (j === i || alike(strokes[i], strokes[j])) && d(j) < near);
   return can.sort((a, b) => d(a) - d(b))[0] ?? -1;
 }
 
@@ -70,7 +71,10 @@ export function mountPuzzle(root, data, { done }) {
       const inside = pos[0] > -100 && pos[1] > -100 && pos[0] < SIZE + 100 && pos[1] < SIZE + 100;
       const j = inside && ev.type !== 'pointercancel' ? snapTo(st, left, i, pos) : -1;
       if (j >= 0) { fly.remove(); busy = false; return place(i, j, el); }
-      if (inside && ev.type !== 'pointercancel') { wrong++; sfx.no(); tip.textContent = '位置不太對，拼片回去了，再試試看'; }
+      if (inside && ev.type !== 'pointercancel') {
+        if (snapTo(st, left, i, pos, ALMOST) >= 0) tip.textContent = '差一點點，再靠近一點';
+        else { wrong++; sfx.no(); tip.textContent = '位置不太對，拼片回去了，再試試看'; }
+      }
       const t = el.getBoundingClientRect();
       fly.classList.add('back');
       fly.style.transform = `translate(${t.left + t.width / 2 - st[i].c[0] * k * .2}px,${t.top + t.height / 2 - st[i].c[1] * k * .2}px) scale(.2)`;

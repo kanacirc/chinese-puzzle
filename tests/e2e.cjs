@@ -156,7 +156,7 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
     },
     async 拼字遊戲計分() {
       const c = '坐', S = book.chars[c].strokes, mid = s => [(s.b[0] + s.b[2]) / 2, (s.b[1] + s.b[3]) / 2];
-      const cases = [['順序對、一次對', [1, 2, 3, 4, 5, 6], 0, 3], ['順序錯', [6, 2, 1, 3, 4, 5], 0, 2], ['放錯一次', [1, 2, 3, 4, 5, 6], 1, 2], ['都錯', [6, 2, 1, 3, 4, 5], 1, 1]];
+      const cases = [['順序對、一次對', [1, 2, 3, 4, 5, 6], 0, 3], ['差一點點不算放錯', [1, 2, 3, 4, 5, 6], 'near', 3], ['順序錯', [6, 2, 1, 3, 4, 5], 0, 2], ['放錯一次', [1, 2, 3, 4, 5, 6], 1, 2], ['都錯', [6, 2, 1, 3, 4, 5], 1, 1]];
       await Promise.all(cases.map(async ([name, order, slip, want]) => {
         const p = await open(); await start(p, 'puzzle', c); await p.waitForTimeout(200); if (want === 3) await p.shot('puzzle');
         const m = await at(p, 'svg.puzzle');
@@ -168,8 +168,8 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
           assert.ok(Math.abs(f.x + f.width / 2 - tx) < 6 && Math.abs(f.y + f.height / 2 - ty) < 6, `拼片偏離手指 ${f.x + f.width / 2 - tx}, ${f.y + f.height / 2 - ty}`);
           await p.mouse.up();
         };
-        if (slip) { const q = mid(S[1]); await drag(1, [q[0] + 500, q[1] + 700]); await p.waitForTimeout(400); assert.equal(await p.locator('.piece').count(), 6); }
-        for (const i of order) { const q = mid(S[i]); await drag(i, [q[0] + 50, q[1] - 50]); }
+        if (slip) { const q = mid(S[1]); await drag(1, slip === 'near' ? [q[0], q[1] + 390] : [q[0] + 500, q[1] + 700]); await p.waitForTimeout(400); assert.equal(await p.locator('.piece').count(), 6); }
+        for (const i of order) { const q = mid(S[i]); await drag(i, [q[0] + 130, q[1] - 130]); }
         assert.equal(await stars(p), want, name);
       }));
     },
