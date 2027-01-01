@@ -25,16 +25,14 @@ export function shuffle(a) {
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const TONES = 'ˊˇˋ';
-/** 直式注音：聲符在中間、調號在右、輕聲在上 */
+/** 直式注音（同康軒課本）：ˊˇˋ 標在最後一個符號的右上角，輕聲標在最上面 */
 export function zhuyin(z) {
   const light = z.includes('˙');
   const tone = [...z].find(c => TONES.includes(c)) || '';
   const body = [...z].filter(c => c !== '˙' && !TONES.includes(c));
-  return h('span', { class: 'zy', 'aria-label': z },
-    h('span', { class: 'zy-body' },
-      light && h('i', { class: 'zy-light' }, '˙'),
-      body.map(c => h('i', {}, c === '一' ? 'ㄧ' : c))),
-    h('span', { class: 'zy-tone' }, tone));
+  return h('span', { class: 'zy', role: 'img', 'aria-label': z },
+    light && h('i', { class: 'zy-light' }, '˙'),
+    body.map((c, i) => h('i', {}, c === '一' ? 'ㄧ' : c, tone && i === body.length - 1 && h('span', { class: 'zy-tone' }, tone))));
 }
 
 /** 國字＋右側注音。z 是以空白分隔的音節 */

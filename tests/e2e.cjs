@@ -182,10 +182,14 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
       for (const [n, width, height] of [['wide', 1024, 768], ['tablet', 768, 1024], ['phone', 390, 844]]) {
         const p = await open({ viewport: { width, height }, isMobile: true });
         await p.goto(url); await p.waitForSelector('.lesson'); await p.evaluate(() => localStorage.setItem('chinese-puzzle.v1', JSON.stringify({ picked: { 'k115-2a': [4, 5] } }))); await p.reload();
-        for (const [k, h] of [['home', '#/home'], ['learn', '#/learn/籃'], ['trace', '#/play/trace/籃'], ['puzzle', '#/play/puzzle/籃'], ['words', '#/play/words/蝴'], ['stickers', '#/stickers'], ['mystery', '#/play/blank'], ['album', '#/album']]) {
+        for (const [k, h] of [['home', '#/home'], ['learn', '#/learn/籃'], ['trace', '#/play/trace/籃'], ['puzzle', '#/play/puzzle/籃'], ['words', '#/play/words/蝴'], ['stickers', '#/stickers'], ['chars', '#/chars'], ['mystery', '#/play/blank'], ['album', '#/album']]) {
           await p.goto(url + encodeURI(h)); await p.waitForTimeout(450); await p.shot(`${n}-${k}`);
           if (k === 'puzzle') { // 拼片和格子要同時在畫面裡，不然沒辦法拖
             const last = await p.locator('.piece').last().boundingBox(); assert.ok(last.y + last.height <= height, `${n} 拼片超出畫面 ${last.y + last.height}`);
+          }
+          if (k === 'chars') { // 調號在最後一個符號右上角，而且不能被格子切掉
+            const r = await p.evaluate(() => [...document.querySelectorAll('.cell')].map(c => { const t = c.querySelector('.zy-tone'); if (!t) return 0; const a = t.getBoundingClientRect(), l = t.parentNode.getBoundingClientRect(); return a.right > c.getBoundingClientRect().right + 1 || a.top > l.top || a.left < l.left + l.width / 2 ? 1 : 0; }).reduce((x, y) => x + y, 0));
+            assert.equal(r, 0, `${n} 調號位置不對 ${r} 個`);
           }
           if (k === 'mystery') { // 圖案不能蓋到寫字的格子
             const m = await p.locator('.mys-btn').boundingBox(), g = await p.locator('svg.write').boundingBox();
