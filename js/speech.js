@@ -86,7 +86,8 @@ async function play(ids, fallback) {
 }
 function stopClips() { playing.forEach(n => { try { n.stop(); } catch { /* 已經播完 */ } }); playing = []; }
 export const sayStroke = n => play([...n].map(c => strokeAudio[c]), n);
-export const sayChar = d => play([d.a], d.c);
+/** 念單字。少數字（我、們、車…）沒有官方錄音，改念一個詞，才不會被語音合成念成別的音 */
+export const sayChar = d => play([d.a], d.a ? d.c : d.words.find(w => w[0].length > 1)?.[0] || d.c);
 export const hush = () => { token++; syn?.cancel(); stopClips(); };
 
 // iOS 需要在使用者手勢裡先啟動一次語音與音效

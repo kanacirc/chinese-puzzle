@@ -81,7 +81,9 @@ export function quest(book, lessons, mode, all) {
     } };
 }
 export const picked = book => S.picked[book] || [];
+/** 這一冊有沒有勾過課文或練過字 */
+export const used = book => !!S.picked[book]?.length || Object.keys(S.stars).some(x => x.startsWith(book + '/'));
 export const setPicked = (book, list) => { load(); S.picked[book] = list; save(); };
 export const setting = (key, v) => { if (v !== undefined) { load(); S[key] = v; save(); } return S[key]; };
 /** 清掉星星、貼紙、神祕圖案和進度，只留聲音等設定 */
-export const reset = () => { const { sound, rate, withRead } = S; S = { ...blank(), sound, rate, withRead }; save(); };
+export const reset = () => { const { sound, rate, withRead, book } = S; S = { ...blank(), sound, rate, withRead, book }; save(); };

@@ -16,7 +16,7 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
   const errs = [];
   async function open(opt = {}) {
     const c = await br.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, ...opt });
-    await c.addInitScript(() => { window.__spoken = []; });
+    await c.addInitScript(() => { window.__spoken = []; localStorage['chinese-puzzle.v1'] ||= '{"book":"k115-2a"}'; });
     const p = await c.newPage(); p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
     p.on('response', r => r.status() >= 400 && !/favicon/.test(r.url()) && errs.push(r.status() + ' ' + r.url()));
@@ -37,13 +37,39 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
     async 選範圍與總覽() {
       const p = await open(); await p.goto(url); await p.waitForSelector('.lesson');
       assert.equal(await p.locator('.lesson').count(), 12);
-      assert.equal(await p.locator('.sem:not([disabled])').count(), 1);
+      assert.equal(await p.locator('.sem:not([disabled])').count(), 12);
       assert.ok(await p.locator('.btn.big').isDisabled());
       await p.click('.lesson >> nth=0'); await p.click('.lesson >> nth=3'); await p.waitForTimeout(300); await p.shot('home');
       await p.click('.btn.big'); await p.waitForSelector('.cell'); assert.equal(await p.locator('.cell').count(), 36);
       await p.waitForTimeout(300); await p.shot('chars');
       await p.goto(url + '#/home'); await p.click('.check');
       assert.match(await p.textContent('.sum'), /39 個/); // 18+2 + 18+2，「聲」重複只算一次
+    },
+    async 換別的冊別() {
+      const p = await open(), all = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/books.json'))).books;
+      await p.goto(url); await p.waitForSelector('.lesson');
+      for (const b of all) {
+        const d = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', b.file)));
+        await p.click(`.grade >> nth=${b.grade - 1} >> .sem >> nth=${b.sem - 1}`);
+        await p.waitForFunction(t => document.querySelector('.tab.lime')?.textContent?.includes(t), `第${b.vol}冊（${b.year} 學年度）`);
+        assert.equal(await p.locator('.lesson').count(), d.lessons.length, b.id);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), b.id + ' 橫向溢出');
+      }
+      await p.shot('home-6b'); await p.goto(url + '?again'); await p.waitForSelector('.lesson');
+      assert.match(await p.textContent('.tab.lime'), /第12冊/); // 記得上次選的
+      await p.click('.lesson >> nth=0'); await p.click('.lesson >> nth=1'); await p.click('.btn.big'); await p.waitForSelector('.cell');
+      await p.click('.mode.trace'); await p.waitForSelector('.play'); assert.equal(await p.locator('.mys-btn').count(), 0);
+      await p.goto(url + '#/album'); await p.waitForSelector('.album-tip'); assert.match(await p.textContent('.album-tip'), /還沒有神祕圖案/); assert.equal(await p.locator('.pic').count(), 0);
+      await p.goto(url + '#/stickers'); await p.waitForSelector('.slot'); assert.equal(await p.locator('.slot').count(), 9 * 4);
+      // 筆畫按鈕：只有「凸」那一冊多一個少見的筆畫
+      await p.goto(url + '#/home/k114-5b'); await p.waitForFunction(() => document.querySelector('.tab.lime')?.textContent?.includes('第10冊')); await start(p, 'blank', '凸');
+      assert.equal(await p.locator('.keys button').count(), 29);
+      for (const n of ['豎', '橫', '豎', '橫折橫折', '橫']) await p.click(`.keys button[aria-label="${n}"]`);
+      assert.equal(await stars(p), 3);
+      // 沒有官方錄音的字，改念一個詞
+      await p.goto(url + '#/home/k115-1a'); await p.waitForFunction(() => document.querySelector('.tab.lime')?.textContent?.includes('第1冊'));
+      await p.evaluate(() => { __spoken.length = 0; }); await p.goto(url + '#/learn/' + encodeURIComponent('我')); await p.waitForFunction(() => __spoken.length >= 1); await p.waitForTimeout(600);
+      assert.deepEqual(await p.evaluate(() => __spoken.filter((x, i, a) => x !== a[i - 1])), ['我們']); await p.shot('learn-1a');
     },
     async 教學頁筆順與筆畫名稱() {
       const p = await open(); await p.goto(url + '#/learn/' + encodeURIComponent('力')); await p.waitForSelector('.chips');

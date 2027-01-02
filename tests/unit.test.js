@@ -7,27 +7,43 @@ globalThis.window = {}; globalThis.localStorage = { getItem: () => null, setItem
 const { shown, toNext } = await import('../js/mystery.js');
 const { snapTo } = await import('../js/modes/puzzle.js');
 const { makeQuiz } = await import('../js/modes/words.js');
-const book = JSON.parse(readFileSync(new URL('../data/k115-2a.json', import.meta.url)));
-const books = JSON.parse(readFileSync(new URL('../data/books.json', import.meta.url)));
-const chars = Object.values(book.chars);
+const json = f => JSON.parse(readFileSync(new URL('../data/' + f, import.meta.url)));
+const books = json('books.json');
+const all = Object.fromEntries(books.books.map(b => [b.id, json(b.file)]));
+const chars = [...new Map(Object.values(all).flatMap(b => Object.values(b.chars)).map(c => [c.c, c])).values()]; // 同一個字在不同冊的筆順都一樣
 const NAMES = '橫 豎 點 撇 挑 捺 橫折 豎折 橫撇 橫鉤 豎鉤 豎挑 斜鉤 臥鉤 彎鉤 橫折鉤 橫曲鉤 豎曲鉤 橫斜鉤 豎撇 撇橫 撇挑 撇頓點 長頓點 橫折橫 豎橫折 豎橫折鉤 橫撇橫折鉤'.split(' ');
+const RARE = '橫折橫折'; // 表上沒有，只有「凸」用得到
 
 // 模擬小孩的手：整筆偏移 + 每點抖動
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - 0.5;
 function dense(t, n = 24) { const o = []; for (let i = 1; i < t.length; i++) for (let k = 0; k < n; k++) o.push([t[i - 1][0] + (t[i][0] - t[i - 1][0]) * k / n, t[i - 1][1] + (t[i][1] - t[i - 1][1]) * k / n]); return [...o, t.at(-1)]; }
 const shaky = t => { const dx = rnd() * 180, dy = rnd() * 180; return dense(t).map(p => [p[0] + dx + rnd() * 24, p[1] + dy + rnd() * 24]); };
 
-test('資料完整：12 課、每課 18 個生字，欄位齊全', () => {
-  assert.equal(book.lessons.length, 12);
-  for (const l of book.lessons) assert.equal(new Set(l.chars).size, 18, l.title);
-  for (const c of chars) {
+test('一到六年級 12 冊都齊全', () => {
+  assert.deepEqual(books.books.map(b => [b.grade, b.sem, b.vol]), [1, 2, 3, 4, 5, 6].flatMap(g => [[g, 1, g * 2 - 1], [g, 2, g * 2]]));
+  const LESSONS = { 1: 6, 12: 9 }; // 一上先教注音、六下較短，其他都是 12 課
+  for (const b of books.books) {
+    const d = all[b.id];
+    assert.deepEqual(d.lessons.map(l => l.n), Array.from({ length: LESSONS[b.vol] || 12 }, (_, i) => i + 1), b.id);
+    for (const l of d.lessons) {
+      assert.ok(l.title && l.chars.length >= 5, b.id + l.n); assert.equal(new Set(l.chars).size, l.chars.length);
+      for (const c of l.chars + l.read) assert.ok(d.chars[c], c);
+    }
+  }
+  for (const l of all['k115-2a'].lessons) assert.equal(l.chars.length, 18, l.title);
+  assert.deepEqual(books.strokeShapes.filter(x => !x.rare).map(x => x.n), NAMES);
+});
+
+test('每個生字的欄位齊全', () => {
+  for (const c of Object.values(all).flatMap(b => Object.values(b.chars))) {
     assert.ok(c.z && c.r && c.strokes.length, c.c);
     assert.ok(c.words.length >= 1 && c.fakes.length >= 3, c.c);
     for (const [w, z] of c.words) { assert.ok(w.includes(c.c)); assert.equal(z.split(' ').length, w.length, w); assert.equal(z.split(' ')[[...w].indexOf(c.c)], c.z, w); }
     const good = new Set(c.words.map(w => w[0]));
     for (const [t, , real] of c.traps) { assert.ok(!good.has(t)); assert.ok(good.has(real)); }
-    for (const s of c.strokes) { assert.ok(NAMES.includes(s.n), c.c + s.n); for (const x of s.n) assert.ok(books.strokeAudio[x], x); assert.ok(s.t.length > 1); }
-    if (c.a) assert.ok(existsSync(new URL(`../data/audio/${c.a}.mp3`, import.meta.url)), c.c);
+    for (const s of c.strokes) { assert.ok(NAMES.includes(s.n) || s.n === RARE, c.c + s.n); for (const x of s.n) assert.ok(books.strokeAudio[x], x); assert.ok(s.t.length > 1); }
+    if (!c.a) assert.ok(c.words.some(w => w[0].length > 1), c.c); // 沒有單字錄音的，改念一個詞
+    else assert.ok(existsSync(new URL(`../data/audio/${c.a}.mp3`, import.meta.url)), c.c);
   }
 });
 

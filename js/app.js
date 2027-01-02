@@ -25,6 +25,9 @@ async function loadBook(id) {
     const d = await getJSON('data/' + meta.file);
     d.lessons.forEach(l => { l.chars = [...l.chars]; l.read = [...(l.read || '')]; });
     const pics = meta.pics ? await getJSON('data/' + meta.pics) : {};
+    // 少見的筆畫（凸的第 4 筆）只在用得到的那一冊多一個按鈕
+    const used = new Set(Object.values(d.chars).flatMap(c => c.strokes.map(x => x.n)));
+    d.shapes = shapes.filter(x => !x.rare || used.has(x.n));
     for (const n in pics) pics[n].src = `assets/pics/${id}/${n}.webp`;
     cache[id] = { ...meta, ...d, pics };
   }
@@ -52,8 +55,9 @@ const show = (...kids) => { app.replaceChildren(...kids.flat().filter(Boolean));
 
 // ---------- 選擇範圍 ----------
 async function home([id]) {
-  const cur = books.find(b => b.id === id) || books.find(b => b.file);
+  const cur = books.find(b => b.id === id && b.file) || books.find(b => b.id === book.id);
   book = await loadBook(cur.id);
+  store.setting('book', book.id);
   header('生字小拼圖');
   const grades = h('div', { class: 'grades', role: 'group', 'aria-label': '年級和學期' }, [...GRADES].map((g, i) => h('div', { class: 'grade' },
     h('span', {}, g + '年級'),
@@ -93,14 +97,14 @@ async function home([id]) {
   }
   sync();
   show(h('section', { class: 'panel' }, h('h2', { class: 'tab blue' }, '年級'), grades),
-    h('section', { class: 'panel' }, h('h2', { class: 'tab lime' }, `康軒國語第${book.vol}冊`), h('div', { class: 'row end' }, h('label', { class: 'check' }, withRead, '也練認讀字'), all),
+    h('section', { class: 'panel' }, h('h2', { class: 'tab lime' }, `康軒國語第${book.vol}冊（${book.year} 學年度）`), h('div', { class: 'row end' }, h('label', { class: 'check' }, withRead, '也練認讀字'), all),
       h('div', { class: 'lessons' }, boxes.map(b => b.el))),
     h('div', { class: 'sticky' }, sum, start),
     about());
 }
 function about() {
   return h('details', { class: 'about' }, h('summary', {}, '給爸媽和老師'),
-    h('p', {}, '成績只存在這台裝置的瀏覽器裡。一課的每個生字在同一種練習都拿到三顆星，就會得到一張貼紙（認讀字不算在內）。勾選兩課以上一起練，會出現神祕圖案，全部練過一遍就揭曉。'),
+    h('p', {}, '成績只存在這台裝置的瀏覽器裡。一課的每個生字在同一種練習都拿到三顆星，就會得到一張貼紙（認讀字不算在內）。勾選兩課以上一起練，會出現神祕圖案，全部練過一遍就揭曉（目前只有二年級上學期有圖案）。'), h('p', {}, '課文和生字依康軒國語 115 學年度上學期、114 學年度下學期的課本，和孩子手上的版本可能不同。'),
     !hasVoice() && h('p', { class: 'warn' }, '這台裝置目前找不到中文語音，請到系統設定安裝「中文（台灣）」語音，才聽得到造詞。'),
     h('p', {}, '造詞朗讀速度 ', [['慢', .7], ['一般', .9], ['快', 1.1]].map(([t, r]) =>
       h('button', { class: 'btn ghost-btn small' + (store.setting('rate') === r ? ' on' : ''), onclick: e => {
@@ -141,7 +145,7 @@ function chars() {
 async function sayWithWord(d) {
   const here = location.hash, w = d.words.find(x => x[0].length > 1);
   const ok = await sayChar(d);
-  if (ok && w && here === location.hash) speak(w[0]);
+  if (ok && d.a && w && here === location.hash) speak(w[0]);
 }
 
 // ---------- 生字教學 ----------
@@ -202,7 +206,7 @@ function learn([c]) {
 // ---------- 練習 ----------
 const MOUNT = {
   trace: (r, d, done) => mountWrite(r, d, { ghost: true, done }),
-  blank: (r, d, done) => mountWrite(r, d, { ghost: false, shapes, done }),
+  blank: (r, d, done) => mountWrite(r, d, { ghost: false, shapes: book.shapes, done }),
   words: (r, d, done) => mountWords(r, d, { done }),
   puzzle: (r, d, done) => mountPuzzle(r, d, { done }),
 };
@@ -297,8 +301,8 @@ function album() {
   header('收集冊', '#/home/' + book.id);
   const got = book.lessons.filter(l => store.hasPic(store.picId(book.id, l.n))).length;
   show(albumTabs(0), h('section', { class: 'panel' }, h('h2', { class: 'tab lime' }, `康軒國語第${book.vol}冊`),
-    h('p', { class: 'album-tip' }, got === book.lessons.length ? '全部收集到了，好厲害！' : `收集到 ${got} 張，共 ${book.lessons.length} 張。勾選兩課以上一起練，就會出現其中一課的神祕圖案。`),
-    h('div', { class: 'pics' }, book.lessons.map(l => {
+    h('p', { class: 'album-tip' }, !Object.keys(book.pics).length ? '這一冊還沒有神祕圖案，練習一樣可以拿星星和貼紙。' : got === book.lessons.length ? '全部收集到了，好厲害！' : `收集到 ${got} 張，共 ${book.lessons.length} 張。勾選兩課以上一起練，就會出現其中一課的神祕圖案。`),
+    h('div', { class: 'pics' }, book.lessons.filter(l => book.pics[l.n]).map(l => {
       const p = book.pics[l.n], date = store.hasPic(store.picId(book.id, l.n));
       if (!date || !p) return h('div', { class: 'pic' }, h('span', { class: 'q' }, '?'), h('b', {}, '？？？'), h('small', {}, `第${l.n}課`));
       const open = () => openOverlay(h('div', { class: 'result' }, h('div', { class: 'big-pic' }, mystery(p, p.p.length)), h('h2', {}, p.name),
@@ -318,6 +322,11 @@ function stickers() {
 }
 
 // ---------- 路由 ----------
+/** 上次選的那一冊；沒有紀錄就用練過的那一冊，都沒有就從一年級開始 */
+function firstBook() {
+  const has = id => books.some(b => b.id === id && b.file);
+  return [store.setting('book'), books.find(b => store.used(b.id))?.id].find(has) || books.find(b => b.file).id;
+}
 const PAGES = { home, chars, learn, play, album, stickers };
 let nav = 0;
 async function route() {
@@ -326,7 +335,7 @@ async function route() {
   const [, page = 'home', ...args] = decodeURIComponent(location.hash).split('/');
   try {
     if (!books) { const b = await getJSON('data/books.json'); books = b.books; shapes = b.strokeShapes; setStrokeAudio(b.strokeAudio); }
-    book ||= await loadBook(books.find(b => b.file).id);
+    book ||= await loadBook(firstBook());
     if (my === nav) await (PAGES[page] || home)(args);
   } catch (e) {
     console.error(e);

@@ -1,6 +1,6 @@
 """依中心軌跡與外框判斷筆畫名稱（名稱依康軒「認識筆畫名稱」表的 28 種）。
 
-判讀結果會再經過 stroke-overrides.json 人工校正。"""
+判讀結果會再經過 stroke_overrides.json 人工校正。"""
 import math
 def segs(t):
     out=[]
