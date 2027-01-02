@@ -83,7 +83,8 @@ const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/k115-2a.json')));
     async 單字播錄音詞才用語音合成() {
       const p = await open(); await p.goto(url + '#/learn/' + encodeURIComponent('發')); await p.waitForSelector('.big-zy');
       await p.waitForFunction(() => __spoken.length >= 2); assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發現']); // 平板會把單獨的「發」念成「髮」
-      await p.evaluate(() => { __spoken.length = 0; }); await p.click('.big-zy'); await p.waitForTimeout(40); await p.click('.big-zy'); await p.waitForTimeout(1500);
+      // 在頁面裡連按，間隔才準（從外面按，機器忙的時候第二下會太晚）
+      await p.evaluate(async () => { __spoken.length = 0; const b = document.querySelector('.big-zy'); b.click(); await new Promise(r => setTimeout(r, 40)); b.click(); }); await p.waitForTimeout(1800);
       assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發', '發現']); // 連按不會重疊
       await start(p, 'blank', '發'); await p.waitForTimeout(900); await p.evaluate(() => { __spoken.length = 0; }); await p.click('.ask .icon-btn');
       await p.waitForFunction(() => __spoken.length >= 2); assert.deepEqual(await p.evaluate(() => __spoken), ['發', '發現']);

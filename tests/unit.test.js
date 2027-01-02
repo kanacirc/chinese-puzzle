@@ -101,9 +101,12 @@ test('星星規則', () => {
 });
 
 test('神祕圖案：逐塊露出，最後一塊留到全部練完', () => {
-  const pics = JSON.parse(readFileSync(new URL('../data/pics-k115-2a.json', import.meta.url)));
-  assert.equal(Object.keys(pics).length, 12);
-  for (const n in pics) { assert.equal(pics[n].p.length, 12); assert.ok(existsSync(new URL(`../assets/pics/k115-2a/${n}.webp`, import.meta.url))); }
+  const has = books.books.filter(b => b.pics); assert.deepEqual(has.map(b => b.id), ['k115-2a', 'k114-2b']);
+  for (const b of has) {
+    const pics = json(b.pics);
+    assert.deepEqual(Object.keys(pics).map(Number), all[b.id].lessons.map(l => l.n));
+    for (const n in pics) { assert.ok(pics[n].name); assert.equal(pics[n].p.length, 12); assert.ok(existsSync(new URL(`../assets/pics/${b.id}/${n}.webp`, import.meta.url))); }
+  }
   for (const total of [2, 7, 36, 216]) for (let d = 0, last = 0; d <= total; d++) {
     const k = shown(d, total, 12); assert.ok(k >= last); last = k; assert.equal(k === 12, d === total);
     if (d < total) assert.ok(shown(d + toNext(d, total, 12), total, 12) > k);
