@@ -64,7 +64,7 @@ npm run e2e        # 端對端測試，需要 playwright
 
 神祕圖案（沒有也能玩，只是不會出現圖案）：把去背原圖 `<課次>.webp` 放在一個資料夾，在 `tools/books/pics-<id>.json` 寫名稱與重點位置，再跑 `python3 tools/build_pics.py <id> <資料夾>`（需要 numpy、pillow），最後重跑 `build_data.py`。
 
-要請 Codex 畫圖的話，可以參考 `art/k114-2b/README.md` 的工作單，原圖放在同一個資料夾。
+請 Codex 畫圖的工作單在 `art/README.md`，原圖放在 `art/<冊別>/`，`python3 tools/art.py` 可以看進度。
 
 ## 資料來源與授權
 
